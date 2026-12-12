@@ -204,6 +204,19 @@ Files are automatically named using sanitized domain, path, and ISO date:
 
 ---
 
+---
+
+## 🤖 For AI Agents (MCP Server, CLI & Agent Bridge)
+
+Give **Claude Code, Claude Desktop, Antigravity, Cursor, Codex, and Gemini CLI** the ability to save any URL or your currently open browser tab as a crisp 1920px desktop PDF (`webpage_to_pdf` + `webpage2pdf_status`).
+
+- **Package & Server:** [`mcp/`](mcp/) (`webpage2pdf-mcp`) — runs locally via stdio MCP or CLI with zero cloud dependencies.
+- **Agent Bridge (`ws://127.0.0.1:3035–3042`):** Opt-in toggle in the extension popup with a 32-byte random pairing key (`WEBPAGE2PDF_BRIDGE_KEY`, mutual HMAC-SHA256). Lets AI agents render behind-login pages in background tabs or capture `active_tab: true` in-place (preserving SPA state and live translations).
+- **Headless Fallback:** When Agent Bridge is off or unpaired, `webpage2pdf-mcp` renders public URLs locally using your installed Chrome/Edge/Brave via `puppeteer-core` (SSRF-guarded, no 300 MB Chromium download).
+- **Claude Code Plugin & `.mcpb`:** Includes `.claude-plugin/marketplace.json`, `plugins/webpage2pdf-local/` (`SKILL.md`), and `mcp/manifest.json` (`npm run pack:mcpb` for one-click Claude Desktop install). See [`mcp/llms-install.md`](mcp/llms-install.md).
+
+---
+
 ## 🔒 Security, Privacy & Permissions Transparency
 
 `webpage2pdf` adheres to strict security standards. **No user data, URLs, or document contents ever leave your device.**
@@ -215,6 +228,7 @@ Files are automatically named using sanitized domain, path, and ISO date:
 | **`downloads`** | Required to save the generated PDF file to your local computer via `chrome.downloads.download`. |
 | **`storage`** | Stores user preferences (paper format, chosen save mode, subfolder name) locally via `chrome.storage.sync`. |
 | **`scripting`** | Required to run the DOM pre-warming helpers (lazy images and CSS background-image caches) before capturing. |
+| **`alarms`** | *(Opt-in Agent Bridge)* Wakes the background worker every 30s while AI Agent Bridge is enabled so it reconnects if you start your MCP client after opening Chrome. Carries zero Chrome install/upgrade warning. |
 | **`nativeMessaging`** | *(Optional)* Used exclusively if you choose Save Mode 3 to send the PDF bytes to the optional local Python host. |
 
 ---

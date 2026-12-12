@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "webpage2pdf": {
+      "command": "node",
+      "args": ["./mcp/dist/index.js"]
+    }
+  }
+}

@@ -154,5 +154,38 @@
   },
   "errGeneric": {
     "message": "PDF 生成失败: $1"
+  },
+  "bridgeLabel": {
+    "message": "🤖 AI Agent Bridge"
+  },
+  "bridgeStatusOff": {
+    "message": "Off"
+  },
+  "bridgeStatusConnecting": {
+    "message": "Connecting…"
+  },
+  "bridgeStatusConnected": {
+    "message": "Connected"
+  },
+  "bridgeHelpConnected": {
+    "message": "AI agents can now render URLs and your active tab via webpage2pdf-mcp."
+  },
+  "bridgeBtnShow": {
+    "message": "Show"
+  },
+  "bridgeBtnHide": {
+    "message": "Hide"
+  },
+  "bridgeBtnCopy": {
+    "message": "Copy key"
+  },
+  "bridgeBtnCopied": {
+    "message": "Copied"
+  },
+  "bridgeBtnNew": {
+    "message": "New key"
+  },
+  "bridgeKeyHint": {
+    "message": "Set WEBPAGE2PDF_BRIDGE_KEY in your webpage2pdf-mcp server config (ports 3035-3042) to let AI agents capture open or signed-in tabs."
   }
 }

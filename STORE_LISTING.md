@@ -27,6 +27,8 @@ Chrome's print path renders at ~740px (Letter 8.5in minus margins), so sites col
 - `debugger` → desktop emulation + PDF rendering
 - `downloads` → save PDF; `storage` → remember paper/mode; `scripting` → handle lazy/translation
 
+**NEW in 0.6 - optional AI Agent Bridge (off by default).** Turn it on in the popup to let AI assistants on your own computer (Claude Code, Cursor, Antigravity, Claude Desktop) save pages as desktop PDFs through the free open-source webpage2pdf-mcp server. The connection stays on your computer (127.0.0.1) and is protected by a pairing key; nothing is sent to any server.
+
 Open source. Privacy policy: no data collection.
 
 ## Category
@@ -54,6 +56,8 @@ Save the currently open webpage as a PDF that looks exactly like the desktop ver
 - `downloads`: Required to save the generated PDF via downloads.download; filename is sanitized host-path + date.
 - `storage`: Required to persist user preferences (paper size, save mode, subfolder) via storage.sync.
 - `scripting`: Required to detect translated pages and to inject helpers that convert lazy images and background images to loadable form before printing.
+- `alarms`: Used for one timer only: while the user keeps the opt-in AI Agent Bridge switch on, the alarm wakes the service worker every 30 seconds to retry the connection to the user's own local webpage2pdf-mcp server (ws://127.0.0.1:3035-3042). A plain timer dies when Chrome suspends the service worker, so a server started after the browser would never be reached. The alarm is cleared when the switch is turned off, carries no data and contacts no remote host.
+- `contextMenus`: Adds the right-click item "Save page as PDF (desktop)".
 - `nativeMessaging`: Optional, only for custom absolute-path saves; without the host the extension gracefully falls back to Downloads.
 
 ## Notes for reviewer (Test instructions tab)

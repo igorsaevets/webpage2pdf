@@ -154,5 +154,38 @@
   },
   "errGeneric": {
     "message": "Не удалось создать PDF: $1"
+  },
+  "bridgeLabel": {
+    "message": "🤖 AI Agent Bridge"
+  },
+  "bridgeStatusOff": {
+    "message": "Выкл"
+  },
+  "bridgeStatusConnecting": {
+    "message": "Подключение…"
+  },
+  "bridgeStatusConnected": {
+    "message": "Подключено"
+  },
+  "bridgeHelpConnected": {
+    "message": "ИИ-агенты могут сохранять URL и активную вкладку через webpage2pdf-mcp."
+  },
+  "bridgeBtnShow": {
+    "message": "Показать"
+  },
+  "bridgeBtnHide": {
+    "message": "Скрыть"
+  },
+  "bridgeBtnCopy": {
+    "message": "Копировать ключ"
+  },
+  "bridgeBtnCopied": {
+    "message": "Скопировано"
+  },
+  "bridgeBtnNew": {
+    "message": "Новый ключ"
+  },
+  "bridgeKeyHint": {
+    "message": "Укажите WEBPAGE2PDF_BRIDGE_KEY в конфиге webpage2pdf-mcp (порты 3035-3042) для доступа ИИ-агентов."
   }
 }

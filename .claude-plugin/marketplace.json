@@ -1,0 +1,15 @@
+{
+  "name": "webpage2pdf",
+  "description": "webpage2pdf for Claude Code: render any webpage or active Chrome tab into a crisp 1920px desktop PDF with selectable vector text.",
+  "owner": {
+    "name": "Igor Saevets",
+    "url": "https://github.com/igorsaevets"
+  },
+  "plugins": [
+    {
+      "name": "webpage2pdf",
+      "source": "./plugins/webpage2pdf-local",
+      "description": "webpage2pdf MCP server plus skill guidance for capturing desktop-layout PDFs (including signed-in pages and active browser tabs via Agent Bridge)."
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "manifest_version": "0.3",
+  "name": "webpage2pdf-mcp",
+  "display_name": "webpage2pdf - Desktop PDF for AI",
+  "version": "0.1.0",
+  "description": "Render any webpage or open Chrome tab into a 1920px desktop PDF with selectable vector text",
+  "long_description": "webpage2pdf MCP lets AI assistants (Claude Desktop, Claude Code, Cursor, Antigravity, Codex) capture any web page as a genuine vector PDF with selectable, searchable text and a full 1920px desktop layout - preventing Chromium's 740px mobile collapse.\n\nTwo modes work together seamlessly:\n1. Agent Bridge (optional, paired via WEBPAGE2PDF_BRIDGE_KEY): connects to the webpage2pdf Chrome extension over loopback WebSocket (ports 3035-3042) to render pages in the user's real browser with cookies/logins, or capture the currently focused tab in-place without reloading (preserving SPA state and live translations).\n2. Headless Chrome Fallback: if the bridge is off or unpaired, automatically renders public URLs locally using your installed Chrome, Edge, or Brave via CDP Page.printToPDF (SSRF-guarded, zero cloud servers, zero telemetry).",
+  "author": {
+    "name": "Igor Saevets",
+    "url": "https://github.com/igorsaevets"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/igorsaevets/webpage2pdf"
+  },
+  "homepage": "https://github.com/igorsaevets/webpage2pdf",
+  "documentation": "https://github.com/igorsaevets/webpage2pdf/tree/main/mcp",
+  "support": "https://github.com/igorsaevets/webpage2pdf/issues",
+  "icon": "icon.png",
+  "license": "MIT",
+  "keywords": [
+    "mcp",
+    "pdf",
+    "webpage-to-pdf",
+    "desktop-pdf",
+    "cdp",
+    "chrome",
+    "ai-agent",
+    "claude"
+  ],
+  "privacy_policies": [
+    "https://raw.githubusercontent.com/igorsaevets/webpage2pdf/main/PRIVACY.md"
+  ],
+  "server": {
+    "type": "node",
+    "entry_point": "dist/index.js",
+    "mcp_config": {
+      "command": "node",
+      "args": [
+        "${__dirname}/dist/index.js"
+      ],
+      "env": {
+        "WEBPAGE2PDF_BRIDGE_KEY": "${user_config.bridge_key}"
+      }
+    }
+  },
+  "tools": [
+    {
+      "name": "webpage_to_pdf",
+      "description": "Render a webpage URL or the user's currently active Chrome tab into a 1920px desktop PDF with selectable vector text. Supports A4/Letter, landscape/portrait, custom desktop viewport width (1024-3840px), and background toggling."
+    },
+    {
+      "name": "webpage2pdf_status",
+      "description": "Check Agent Bridge connection state, active port (3035-3042), pairing key status, and local headless Chrome availability."
+    }
+  ],
+  "compatibility": {
+    "claude_desktop": ">=1.0.0",
+    "platforms": [
+      "darwin",
+      "win32",
+      "linux"
+    ],
+    "runtimes": {
+      "node": ">=20.0.0"
+    }
+  },
+  "user_config": {
+    "bridge_key": {
+      "type": "string",
+      "title": "Agent Bridge key",
+      "description": "Optional. To let Claude Desktop capture open tabs or signed-in pages in your Chrome: turn on AI Agent Bridge in the webpage2pdf extension popup, click Copy key, and paste it here.",
+      "sensitive": true,
+      "required": false
+    }
+  }
+}

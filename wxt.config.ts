@@ -5,9 +5,9 @@ export default defineConfig({
     name: '__MSG_extName__',
     description: '__MSG_extDesc__',
     default_locale: 'en',
-    version: '0.5.0',
+    version: '0.6.0',
     // Minimum-permission: nativeMessaging only if user chose custom folder
-    permissions: ['debugger', 'activeTab', 'downloads', 'scripting', 'storage', 'contextMenus'],
+    permissions: ['debugger', 'activeTab', 'downloads', 'scripting', 'storage', 'contextMenus', 'alarms'],
     optional_permissions: ['nativeMessaging'],
     host_permissions: ['<all_urls>'],
     action: {

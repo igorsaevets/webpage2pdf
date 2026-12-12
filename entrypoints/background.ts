@@ -1,10 +1,228 @@
+import {
+  SCRIPT_EXPAND_HIDDEN,
+  SCRIPT_FORCE_LAZY,
+  SCRIPT_INSTALL_RAF_SHIM,
+  SCRIPT_POLL_IMAGES,
+  SCRIPT_PRELOAD_BG,
+  SCRIPT_PREPARE_PRINT_LAYOUT,
+  SCRIPT_REMOVE_RAF_SHIM,
+  SCRIPT_RESTORE_DETAILS,
+  SCRIPT_RESTORE_PRINT_LAYOUT,
+  SCRIPT_RESTORE_SLIDERS,
+  SCRIPT_SCROLL_BOUNCE,
+  SCRIPT_SCROLL_STAGED,
+  computePdfPrintParams,
+  urlToSafeBase as sharedUrlToSafeBase,
+  verifyPdfData,
+  type PaperFormat,
+} from '../mcp/src/engine/pdf-scripts';
+import {
+  BridgeActionError,
+  BridgeManager,
+  RECONNECT_ALARM,
+  checkBridgeUrlRefusal,
+  isBridgeKey,
+  makeBridgeKey,
+  type BridgeRenderRequest,
+  type BridgeRenderResponse,
+} from '../utils/agent-bridge';
 import { isRestrictedUrl, parseFriendlyError } from '../utils/errors';
 
 export default defineBackground(() => {
-  console.log('[webpage2pdf] background loaded — v6 (friendly errors)');
+  console.log('[webpage2pdf] background loaded — v8 (MCP Agent Bridge + print overflow containment)');
 
   const CONTEXT_MENU_ID = 'webpage2pdf-save-page';
+  const BRIDGE_STORAGE_KEY = 'agentBridge';
+  const BRIDGE_PORT_KEY = 'agentBridgePort';
+  const BRIDGE_KEY_KEY = 'agentBridgeKey';
+
   const busyTabs = new Set<number>();
+  let bridgeManager: BridgeManager | null = null;
+  let keyChain: Promise<string> = Promise.resolve('');
+
+  const getBridgeKey = (renew = false): Promise<string> => {
+    keyChain = keyChain.catch(() => '').then(async () => {
+      const stored = await chrome.storage.local.get(BRIDGE_KEY_KEY);
+      if (!renew && isBridgeKey(stored[BRIDGE_KEY_KEY])) return stored[BRIDGE_KEY_KEY] as string;
+      const key = makeBridgeKey();
+      await chrome.storage.local.set({ [BRIDGE_KEY_KEY]: key });
+      return key;
+    });
+    return keyChain;
+  };
+
+  function waitForTabLoad(tabId: number, timeoutMs: number): Promise<void> {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const cleanup = () => {
+        clearTimeout(timer);
+        chrome.tabs.onUpdated.removeListener(onUpdated);
+        chrome.tabs.onRemoved.removeListener(onRemoved);
+      };
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve();
+      };
+      const fail = (msg: string) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(new BridgeActionError('TAB_LOAD_FAILED', msg));
+      };
+      const timer = setTimeout(() => fail(`Tab load timed out after ${timeoutMs}ms`), Math.min(timeoutMs, 45_000));
+      const onUpdated = (id: number, info: chrome.tabs.OnUpdatedInfo) => {
+        if (id === tabId && info.status === 'complete') done();
+      };
+      const onRemoved = (id: number) => {
+        if (id === tabId) fail('Background tab was closed before finishing load');
+      };
+      chrome.tabs.onUpdated.addListener(onUpdated);
+      chrome.tabs.onRemoved.addListener(onRemoved);
+      chrome.tabs
+        .get(tabId)
+        .then((t) => {
+          if (t.status === 'complete') done();
+        })
+        .catch(() => fail('Tab not found'));
+    });
+  }
+
+  async function handleBridgeRender(req: BridgeRenderRequest): Promise<BridgeRenderResponse> {
+    const opts = {
+      paper: (req.options?.paper === 'letter' ? 'letter' : 'a4') as PaperFormat,
+      landscape: Boolean(req.options?.landscape),
+      viewportWidth: typeof req.options?.viewportWidth === 'number' ? req.options.viewportWidth : 1920,
+      printBackground: req.options?.printBackground !== false,
+      displayHeaderFooter: req.options?.displayHeaderFooter !== false,
+      timeoutMs: Math.max(5000, Math.min(120000, Number(req.options?.timeoutMs) || 30000)),
+    };
+
+    if (req.target.mode === 'active_tab') {
+      let [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      if (!tab?.id || (tab.url ?? '').startsWith('chrome-extension://')) {
+        const candidates = await chrome.tabs.query({ active: true });
+        const webTab = candidates.find((t) => t.id && !(t.url ?? '').startsWith('chrome-extension://'));
+        if (webTab) tab = webTab;
+        else if (!tab?.id) tab = candidates[0];
+      }
+      if (!tab?.id) throw new BridgeActionError('NO_ACTIVE_TAB', 'No active browser tab found');
+
+      const tabUrl = tab.url ?? '';
+      const refusal = checkBridgeUrlRefusal(tabUrl, 'active_tab');
+      if (refusal) throw new BridgeActionError('RESTRICTED_URL', refusal);
+      if (busyTabs.has(tab.id)) {
+        throw new BridgeActionError('TAB_BUSY', 'Active tab is already rendering a PDF');
+      }
+
+      busyTabs.add(tab.id);
+      setBadge('AI', '#7c5cf0');
+      const genMsg = chrome.i18n.getMessage('toastGenerating') || 'Capturing active tab for AI agent…';
+      await showToast(tab.id, `🤖 webpage2pdf: ${genMsg}`, 'info');
+
+      try {
+        const rendered = await renderTabToPdf(tab.id, tabUrl, { ...opts, isBackgroundTab: false });
+        setBadge('✓', '#10b981', 3000);
+        await showToast(tab.id, '✓ PDF captured for AI agent', 'success');
+        const date = new Date().toISOString().slice(0, 10);
+        return {
+          pdfBase64: rendered.base64,
+          url: tabUrl,
+          title: rendered.title || tab.title || '',
+          suggestedFilename: `${sharedUrlToSafeBase(tabUrl)}-${date}.pdf`,
+          sizeBytes: rendered.verification.sizeBytes,
+          pageCount: rendered.verification.pageCount,
+          paper: rendered.paper,
+          landscape: rendered.landscape,
+          viewportWidth: rendered.viewportWidth,
+          source: 'extension-active-tab',
+        };
+      } catch (e: any) {
+        setBadge('ERR', '#ef4444', 3500);
+        const friendly = parseFriendlyError(e);
+        await showToast(tab.id, `✗ ${friendly}`, 'error');
+        if (/another debugger is already attached/i.test(String(e?.message || e))) {
+          throw new BridgeActionError('DEVTOOLS_OPEN', friendly);
+        }
+        throw e;
+      } finally {
+        busyTabs.delete(tab.id);
+      }
+    }
+
+    const reqUrl = req.target.url;
+    const preRefusal = checkBridgeUrlRefusal(reqUrl, 'url');
+    if (preRefusal) throw new BridgeActionError('RESTRICTED_URL', preRefusal);
+
+    const created = await chrome.tabs.create({ url: reqUrl, active: false });
+    if (!created?.id) {
+      throw new BridgeActionError('TAB_LOAD_FAILED', 'Failed to create background tab');
+    }
+    const bgTabId = created.id;
+    busyTabs.add(bgTabId);
+
+    try {
+      await waitForTabLoad(bgTabId, opts.timeoutMs);
+      const tab = await chrome.tabs.get(bgTabId);
+      const landedUrl = tab.url ?? reqUrl;
+      const postRefusal = checkBridgeUrlRefusal(landedUrl, 'url');
+      if (postRefusal) {
+        throw new BridgeActionError('RESTRICTED_URL', `Redirected to refused URL: ${postRefusal}`);
+      }
+
+      const rendered = await renderTabToPdf(bgTabId, landedUrl, { ...opts, isBackgroundTab: true });
+      const date = new Date().toISOString().slice(0, 10);
+      return {
+        pdfBase64: rendered.base64,
+        url: landedUrl,
+        title: rendered.title || tab.title || '',
+        suggestedFilename: `${sharedUrlToSafeBase(landedUrl)}-${date}.pdf`,
+        sizeBytes: rendered.verification.sizeBytes,
+        pageCount: rendered.verification.pageCount,
+        paper: rendered.paper,
+        landscape: rendered.landscape,
+        viewportWidth: rendered.viewportWidth,
+        source: 'extension-url',
+      };
+    } finally {
+      busyTabs.delete(bgTabId);
+      await chrome.tabs.remove(bgTabId).catch(() => {});
+    }
+  }
+
+  async function initBridge(): Promise<void> {
+    const stored = await chrome.storage.local.get([BRIDGE_STORAGE_KEY, BRIDGE_PORT_KEY]);
+    const enabled = stored[BRIDGE_STORAGE_KEY] === true;
+    const port = typeof stored[BRIDGE_PORT_KEY] === 'number' ? stored[BRIDGE_PORT_KEY] : undefined;
+
+    bridgeManager = new BridgeManager(() => getBridgeKey(), handleBridgeRender, port);
+    bridgeManager.setStateCallback((state, problem) => {
+      void chrome.runtime
+        .sendMessage({
+          type: 'WEBPAGE2PDF_BRIDGE_STATUS',
+          state,
+          problem,
+          connectedCount: bridgeManager?.connectedCount() ?? 0,
+        })
+        .catch(() => {});
+    });
+
+    if (enabled) {
+      bridgeManager.enable();
+    }
+  }
+
+  const bridgeReady = initBridge();
+
+  chrome.alarms.onAlarm.addListener((alarm) => {
+    if (alarm.name === RECONNECT_ALARM) {
+      void bridgeReady.then(() => bridgeManager?.onAlarm(alarm.name));
+    }
+  });
+  chrome.runtime.onStartup.addListener(() => {
+    void bridgeReady;
+  });
 
   function setBadge(text: string, color: string, autoClearMs = 0) {
     try {
@@ -127,7 +345,7 @@ export default defineBackground(() => {
     await showToast(tabId, `📄 webpage2pdf: ${genMsg}`, 'info');
 
     try {
-      const res = await generatePdf(tabId, url);
+      const res = await generatePdf(tabId, url, true);
       setBadge('✓', '#10b981', 3500);
       const savedMsg = chrome.i18n.getMessage('toastSaved') || 'PDF saved successfully ✓';
       const fileLabel = res?.filename ? ` (${res.filename})` : '';
@@ -176,6 +394,36 @@ export default defineBackground(() => {
       getSettings().then(s => sendResponse(s));
       return true;
     }
+    if (msg?.type === 'WEBPAGE2PDF_BRIDGE_TOGGLE') {
+      const enabled = Boolean(msg.enabled);
+      void chrome.storage.local.set({ [BRIDGE_STORAGE_KEY]: enabled });
+      void bridgeReady.then(() => {
+        if (enabled) bridgeManager?.enable();
+        else bridgeManager?.disable();
+      });
+      return undefined;
+    }
+    if (msg?.type === 'WEBPAGE2PDF_BRIDGE_STATUS_QUERY') {
+      void bridgeReady.then(() =>
+        sendResponse({
+          state: bridgeManager?.getState() ?? 'disconnected',
+          problem: bridgeManager?.getProblem() ?? null,
+          connectedCount: bridgeManager?.connectedCount() ?? 0,
+        }),
+      );
+      return true;
+    }
+    if (msg?.type === 'WEBPAGE2PDF_BRIDGE_KEY') {
+      const renew = msg.renew === true;
+      void getBridgeKey(renew).then(async (key) => {
+        sendResponse({ key });
+        if (renew) {
+          await bridgeReady;
+          bridgeManager?.restart();
+        }
+      });
+      return true;
+    }
   });
 
   // ── Types & Settings ──────────────────────────────────────────────
@@ -207,30 +455,9 @@ export default defineBackground(() => {
     return safe.join('/');
   }
 
-  function sanitizeFilenameSegment(s: string): string {
-    return s.replace(/[<>:"/\\|?*\x00-\x1F]/g, '_').replace(/\s+/g, ' ').trim().slice(0, 120).replace(/\.+$/g, '') || 'page';
-  }
-
-  function urlToSafeBase(url: string): string {
-    try {
-      const u = new URL(url);
-      let host = u.hostname || 'page';
-      let path = u.pathname || '';
-      path = path.replace(/\/+/g, '/').replace(/^\/|\/$/g, '');
-      let base = host;
-      if (path) base += '-' + path.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '');
-      base = base.toLowerCase();
-      base = sanitizeFilenameSegment(base);
-      if (base.length > 80) base = base.slice(0, 80).replace(/-+$/, '');
-      return base || 'page';
-    } catch {
-      return sanitizeFilenameSegment(url.replace(/^https?:\/\//, '').slice(0, 80) || 'page');
-    }
-  }
-
   function buildFilename(sourceUrl: string, settings: Settings): string {
     const date = new Date().toISOString().slice(0, 10);
-    const base = urlToSafeBase(sourceUrl);
+    const base = sharedUrlToSafeBase(sourceUrl);
     const file = `${base}-${date}.pdf`;
     if (settings.saveMode === 'downloads' && settings.customDir) {
       const dir = sanitizeCustomDir(settings.customDir);
@@ -305,262 +532,6 @@ export default defineBackground(() => {
     try { await chrome.debugger.sendCommand(d, method, params); } catch (e) { console.warn('[webpage2pdf] ' + method, e); }
   }
 
-  // ── v4: Injected scripts (plain JS, no TS syntax) ────────────────
-
-  const SCRIPT_FORCE_LAZY = `(function(){
-    try {
-      document.querySelectorAll('img[loading="lazy"]').forEach(function(i){i.loading='eager';i.decoding='sync';});
-      document.querySelectorAll('[loading="lazy"]').forEach(function(el){try{el.loading='eager';}catch(e){}});
-      document.querySelectorAll('img[data-src], img[data-lazy-src], img[data-original], img[data-lazy], img[data-delayed-url]').forEach(function(img){
-        var ds=(img.getAttribute('data-src')||img.getAttribute('data-lazy-src')||img.getAttribute('data-original')||img.getAttribute('data-lazy')||img.getAttribute('data-delayed-url')||'').trim();
-        if(ds && !img.src) img.src=ds;
-        if(ds && img.src!==ds) { try{img.src=ds;}catch(e){} }
-        var dss=img.getAttribute('data-srcset')||img.getAttribute('data-lazy-srcset');
-        if(dss) img.srcset=dss;
-      });
-      document.querySelectorAll('source[data-srcset]').forEach(function(s){
-        var ds=s.getAttribute('data-srcset'); if(ds) s.setAttribute('srcset', ds);
-      });
-      document.querySelectorAll('video[data-poster]').forEach(function(v){
-        var p=v.getAttribute('data-poster'); if(p) v.poster=p;
-      });
-      document.querySelectorAll('noscript').forEach(function(ns){
-        var temp=document.createElement('div'); temp.innerHTML=ns.textContent||'';
-        var imgs=temp.querySelectorAll('img');
-        imgs.forEach(function(img){
-          var existing=ns.parentElement?ns.parentElement.querySelector('img[data-src="'+img.src+'"]'):null;
-          if(!existing&&img.src&&ns.parentElement) {
-            var clone=img.cloneNode(true);
-            clone.setAttribute('data-w2p-noscript','1');
-            ns.parentElement.insertBefore(clone, ns);
-          }
-        });
-      });
-      document.querySelectorAll('img').forEach(function(img){
-        try{ if(!img.complete || img.naturalWidth===0){ var s=img.src; img.src=''; img.src=s; } }catch(e){}
-      });
-    } catch(e){}
-    return true;
-  })()`;
-
-  const SCRIPT_PRELOAD_BG = `(function(){
-    try {
-      var loaded={}; var count=0;
-      var all=document.querySelectorAll('*');
-      var max=Math.min(all.length, 5000);
-      for(var i=0; i<max; i++){
-        var style;
-        try{ style=getComputedStyle(all[i]); }catch(e){ continue; }
-        var bg=style.backgroundImage;
-        if(!bg || bg==='none') continue;
-        var matches=bg.match(/url\\(['"]?([^'"\\)\\s]+)['"]?\\)/g);
-        if(!matches) continue;
-        for(var j=0; j<matches.length; j++){
-          var src=matches[j].replace(/url\\(['"]?/,'').replace(/['"]?\\)/,'');
-          if(src && !loaded[src] && !src.startsWith('data:') && !src.startsWith('blob:')){
-            loaded[src]=1; count++;
-            var img=new Image(); img.src=src;
-          }
-        }
-      }
-      console.log('[w2p] preloaded '+count+' CSS background images');
-    } catch(e){}
-    return true;
-  })()`;
-
-  const SCRIPT_EXPAND_HIDDEN = `(function(){
-    try {
-      var markers=[];
-      // Swiper slides
-      document.querySelectorAll('.swiper-slide').forEach(function(s){
-        if(getComputedStyle(s).display==='none' || getComputedStyle(s).visibility==='hidden'){
-          s.style.setProperty('visibility','visible','important');
-          s.style.setProperty('display','block','important');
-          s.setAttribute('data-w2p-unhidden','1');
-        }
-      });
-      // Slick slides
-      document.querySelectorAll('.slick-slide[aria-hidden="true"]').forEach(function(s){
-        s.style.setProperty('visibility','visible','important');
-        s.setAttribute('data-w2p-unhidden','1');
-      });
-      // Bootstrap carousel items
-      document.querySelectorAll('.carousel-item:not(.active)').forEach(function(s){
-        s.style.setProperty('display','block','important');
-        s.style.setProperty('position','absolute','important');
-        s.style.setProperty('visibility','visible','important');
-        s.style.setProperty('opacity','0','important');
-        s.setAttribute('data-w2p-unhidden','1');
-      });
-      // Owl carousel
-      document.querySelectorAll('.owl-item').forEach(function(s){
-        if(getComputedStyle(s).display==='none'){
-          s.style.setProperty('display','block','important');
-          s.setAttribute('data-w2p-unhidden','1');
-        }
-      });
-      // Flickity
-      document.querySelectorAll('.flickity-slider .slide, .flickity-cell').forEach(function(s){
-        if(getComputedStyle(s).display==='none'){
-          s.style.setProperty('display','block','important');
-          s.setAttribute('data-w2p-unhidden','1');
-        }
-      });
-      // Splide
-      document.querySelectorAll('.splide__slide').forEach(function(s){
-        if(getComputedStyle(s).visibility==='hidden'){
-          s.style.setProperty('visibility','visible','important');
-          s.setAttribute('data-w2p-unhidden','1');
-        }
-      });
-      // Generic tab panels
-      document.querySelectorAll('[role="tabpanel"][hidden], [role="tabpanel"][aria-hidden="true"]').forEach(function(s){
-        s.removeAttribute('hidden');
-        s.setAttribute('aria-hidden','false');
-        s.style.setProperty('display','block','important');
-        s.setAttribute('data-w2p-unhidden','1');
-      });
-      // details/summary — expand all
-      document.querySelectorAll('details:not([open])').forEach(function(d){
-        d.setAttribute('open','');
-        d.setAttribute('data-w2p-opened','1');
-      });
-      // Force-load images in now-visible elements
-      document.querySelectorAll('[data-w2p-unhidden] img, [data-w2p-opened] img').forEach(function(img){
-        var ds=img.getAttribute('data-src')||img.getAttribute('data-lazy-src')||img.getAttribute('data-lazy')||'';
-        if(ds && (!img.src || img.src==='about:blank')) img.src=ds;
-        if(!img.complete){ var s=img.src; img.src=''; img.src=s; }
-      });
-      var unhidden=document.querySelectorAll('[data-w2p-unhidden]').length;
-      var opened=document.querySelectorAll('[data-w2p-opened]').length;
-      console.log('[w2p] expanded: '+unhidden+' slider items, '+opened+' details');
-    } catch(e){}
-    return true;
-  })()`;
-
-  const SCRIPT_RESTORE_SLIDERS = `(function(){
-    try {
-      document.querySelectorAll('[data-w2p-unhidden]').forEach(function(el){
-        el.style.removeProperty('visibility');
-        el.style.removeProperty('display');
-        el.style.removeProperty('position');
-        el.style.removeProperty('opacity');
-        el.removeAttribute('data-w2p-unhidden');
-      });
-    } catch(e){}
-    return true;
-  })()`;
-
-  const SCRIPT_RESTORE_DETAILS = `(function(){
-    try {
-      document.querySelectorAll('[data-w2p-opened]').forEach(function(d){
-        d.removeAttribute('open');
-        d.removeAttribute('data-w2p-opened');
-      });
-    } catch(e){}
-    return true;
-  })()`;
-
-  const SCRIPT_SCROLL_STAGED = `new Promise(function(resolve){
-    var h=Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
-    var steps=10; var i=0;
-    function step(){
-      if(i>steps){ window.scrollTo(0,0); resolve(true); return; }
-      window.scrollTo(0, Math.round(h*i/steps));
-      window.dispatchEvent(new Event('scroll'));
-      i++;
-      setTimeout(step, 150);
-    }
-    step();
-  })`;
-
-  const SCRIPT_SCROLL_BOUNCE = `new Promise(function(resolve){
-    var h=Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
-    window.scrollTo(0,h);
-    setTimeout(function(){ window.scrollTo(0,0); resolve(true); }, 400);
-  })`;
-
-  const SCRIPT_POLL_IMAGES = `new Promise(function(resolve){
-    var deadline=Date.now()+8000;
-    function check(){
-      var imgs=Array.from(document.images);
-      var pending=imgs.filter(function(i){return !i.complete || i.naturalWidth===0;});
-      if(pending.length===0 || Date.now()>deadline) resolve(pending.length);
-      else setTimeout(check, 200);
-    }
-    check();
-  })`;
-
-  const SCRIPT_UNSTICK_HEADERS = `(function(){
-    try {
-      var all = document.querySelectorAll('*');
-      var max = Math.min(all.length, 10000);
-      var count = 0;
-      for (var i = 0; i < max; i++) {
-        var el = all[i];
-        var style = window.getComputedStyle(el);
-        if (style.position === 'fixed' || style.position === 'sticky') {
-          el.setAttribute('data-w2p-position', style.position);
-          el.style.setProperty('position', style.position === 'fixed' ? 'absolute' : 'static', 'important');
-          count++;
-        }
-      }
-      console.log('[w2p] unstuck ' + count + ' elements');
-    } catch(e){}
-    return true;
-  })()`;
-
-  const SCRIPT_RESTORE_HEADERS = `(function(){
-    try {
-      document.querySelectorAll('[data-w2p-position]').forEach(function(el){
-        el.style.removeProperty('position');
-        el.removeAttribute('data-w2p-position');
-      });
-    } catch(e){}
-    return true;
-  })()`;
-
-  // ── v4: PDF verification ─────────────────────────────────────────
-  interface PdfVerification {
-    ok: boolean;
-    sizeBytes: number;
-    pageCount: number;
-    reason?: string;
-  }
-
-  function verifyPdfData(base64: string): PdfVerification {
-    if (!base64 || base64.length < 100) {
-      return { ok: false, sizeBytes: 0, pageCount: 0, reason: 'Empty or trivially small PDF data' };
-    }
-
-    const sizeBytes = Math.ceil(base64.length * 3 / 4);
-
-    try {
-      const headerRaw = atob(base64.slice(0, 24));
-      if (!headerRaw.startsWith('%PDF-')) {
-        return { ok: false, sizeBytes, pageCount: 0, reason: 'Invalid PDF header — not %PDF-' };
-      }
-    } catch {
-      return { ok: false, sizeBytes, pageCount: 0, reason: 'Failed to decode base64 header' };
-    }
-
-    if (sizeBytes < 3000) {
-      return { ok: false, sizeBytes, pageCount: 0, reason: `Suspiciously small (${sizeBytes} bytes) — likely blank` };
-    }
-
-    let pageCount = -1;
-    try {
-      const tailLen = Math.min(base64.length, 2000);
-      const tailStart = base64.length - tailLen;
-      const alignedStart = tailStart - (tailStart % 4);
-      const tailRaw = atob(base64.slice(Math.max(0, alignedStart)));
-      const countMatch = tailRaw.match(/\/Count\s+(\d+)/);
-      if (countMatch && countMatch[1]) pageCount = parseInt(countMatch[1], 10);
-    } catch {}
-
-    return { ok: true, sizeBytes, pageCount };
-  }
-
   // ── v4: Translation detection (logging only) ─────────────────────
   async function detectTranslated(tabId: number): Promise<boolean> {
     try {
@@ -586,17 +557,19 @@ export default defineBackground(() => {
     } catch { return false; }
   }
 
-  // ── Core: generatePdf (v4 — live tab, preload, verify) ───────────
-  async function generatePdf(sourceTabId: number, sourceUrl: string) {
-    if (isRestrictedUrl(sourceUrl)) {
-      throw new Error('cannot attach to this target: restricted URL');
-    }
-    const settings = await getSettings();
-    const isTranslated = await detectTranslated(sourceTabId);
-    if (isTranslated) console.log('[webpage2pdf] translated page — live tab preserves translation');
-
-    // v4: always live tab — no clone. Preserves translation, POST state, SPA state, auth tokens.
-    const targetTabId = sourceTabId;
+  // ── Core: renderTabToPdf + generatePdf ──────────────────────────
+  async function renderTabToPdf(
+    targetTabId: number,
+    sourceUrl: string,
+    opts: {
+      paper: PaperFormat;
+      landscape: boolean;
+      viewportWidth: number;
+      printBackground: boolean;
+      displayHeaderFooter: boolean;
+      isBackgroundTab?: boolean;
+    },
+  ) {
     const debuggee = { tabId: targetTabId };
     let attached = false;
 
@@ -604,19 +577,30 @@ export default defineBackground(() => {
       await chrome.debugger.attach(debuggee, '1.3');
       attached = true;
 
-      // Save scroll position — restore after preloading
-      await cdpEval(debuggee, 'window.__w2pScrollY = window.scrollY');
+      if (opts.isBackgroundTab) {
+        await cdpTry(debuggee, 'Page.setWebLifecycleState', { state: 'active' });
+        await cdpTry(debuggee, 'Emulation.setFocusEmulationEnabled', { enabled: true });
+        await cdpEval(debuggee, SCRIPT_INSTALL_RAF_SHIM);
+      } else {
+        await cdpEval(debuggee, 'window.__w2pScrollY = window.scrollY');
+      }
 
-      // Desktop viewport for srcset/picture/IntersectionObserver
-      const DESKTOP_W = 1920, DESKTOP_H = 1080;
+      const DESKTOP_H = 1080;
+      const viewportWidth = Math.min(3840, Math.max(1024, Math.round(opts.viewportWidth || 1920)));
       await cdpTry(debuggee, 'Emulation.setEmulatedMedia', { media: 'screen' });
-      await cdpTry(debuggee, 'Emulation.setDeviceMetricsOverride', { width: DESKTOP_W, height: DESKTOP_H, deviceScaleFactor: 1, mobile: false });
-      await sleep(300);
+      await cdpTry(debuggee, 'Emulation.setDeviceMetricsOverride', {
+        width: viewportWidth,
+        height: DESKTOP_H,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      await cdpEval(debuggee, 'window.dispatchEvent(new Event("resize"))');
+      await sleep(500);
 
-      // ① Force lazy images to eager + noscript fallbacks
+      // ① Force lazy images + CSS backgrounds to eager + noscript fallbacks
       await cdpEval(debuggee, SCRIPT_FORCE_LAZY);
 
-      // ② Preload CSS background-image URLs into browser cache
+      // ② Preload CSS background-image URLs into browser cache (tracked in window.__w2pBgImgs)
       await cdpEval(debuggee, SCRIPT_PRELOAD_BG);
 
       // ③ Temporarily expand hidden slider/carousel/tab/details content
@@ -633,56 +617,112 @@ export default defineBackground(() => {
 
       // ⑥ Restore sliders to original state (only active slide visible for print)
       await cdpEval(debuggee, SCRIPT_RESTORE_SLIDERS);
-      // Keep details/summary expanded — more content in PDF
 
       // ⑦ Wait for fonts
       try {
         await cdpEval(debuggee, 'document.fonts ? document.fonts.ready.then(function(){return true}) : Promise.resolve(true)', true);
       } catch {}
 
-      // ⑧ Poll image completion (8s deadline)
+      // ⑧ Poll image & CSS background completion (8s deadline)
       const pendingResult = await cdpEval(debuggee, SCRIPT_POLL_IMAGES, true);
       const pendingCount = pendingResult?.result?.value ?? '?';
       if (pendingCount !== 0) console.log('[webpage2pdf] images still pending after deadline:', pendingCount);
       await sleep(200);
 
-      // ⑨ Restore scroll position before print
-      await cdpEval(debuggee, 'window.scrollTo(0, window.__w2pScrollY || 0); delete window.__w2pScrollY');
+      const titleEval = await cdpEval(debuggee, 'document.title || ""');
+      const title = typeof titleEval?.result?.value === 'string' ? titleEval.result.value : '';
 
-      // ⑩ Unstick headers so they don't repeat on every PDF page
-      await cdpEval(debuggee, SCRIPT_UNSTICK_HEADERS);
+      // ⑨ Scroll to top before preparing fixed headers & printing
+      await cdpEval(debuggee, 'window.scrollTo(0, 0)');
+
+      // ⑩ Prepare print layout (hide toast/off-canvas/bottom widgets, unstick headers, contain horizontal overflow)
+      await cdpEval(debuggee, SCRIPT_PREPARE_PRINT_LAYOUT);
       await sleep(100);
 
-      // ── Print PDF ──
-      const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-      const footerHtml = `<div style="width:100%; padding:0 0.4in; box-sizing:border-box; font-family:-apple-system,Arial,sans-serif;"><div style="font-size:7.5px; color:#6b7280; line-height:1.35; text-align:center; word-break:break-all; overflow-wrap:anywhere; white-space:normal; border-top:1px solid #e5e7eb; padding-top:6px;">${esc(sourceUrl || 'about:blank')}</div></div>`;
-
-      const isLetter = settings.paper === 'letter';
-      const paperWidth = isLetter ? 8.5 : 8.27;
-      const paperHeight = isLetter ? 11 : 11.69;
-      const scale = (paperWidth - 0.8) * 96 / DESKTOP_W;
-
-      const pdf: any = await chrome.debugger.sendCommand(debuggee, 'Page.printToPDF', {
-        paperWidth, paperHeight,
-        marginTop: 0.4, marginBottom: 0.6, marginLeft: 0.4, marginRight: 0.4,
-        printBackground: true, preferCSSPageSize: false, scale,
-        displayHeaderFooter: true, headerTemplate: '<div></div>', footerTemplate: footerHtml,
-        generateTaggedPDF: true,
+      const computed = computePdfPrintParams({
+        paper: opts.paper,
+        landscape: opts.landscape,
+        viewportWidth,
+        printBackground: opts.printBackground,
+        displayHeaderFooter: opts.displayHeaderFooter,
+        sourceUrl,
       });
 
+      const pdf: any = await chrome.debugger.sendCommand(debuggee, 'Page.printToPDF', computed.printToPdfParams);
       const base64: string = pdf.data;
 
-      // ── v4: Verify PDF ──
       const verification = verifyPdfData(base64);
       console.log('[webpage2pdf] verification:', JSON.stringify(verification));
-
       if (!verification.ok) {
         throw new Error(`PDF verification failed: ${verification.reason}`);
       }
 
-      // ── Restore DOM state after print ──
-      await cdpEval(debuggee, SCRIPT_RESTORE_DETAILS);
-      await cdpEval(debuggee, SCRIPT_RESTORE_HEADERS);
+      if (!opts.isBackgroundTab) {
+        await cdpEval(debuggee, SCRIPT_RESTORE_PRINT_LAYOUT);
+        await cdpEval(debuggee, SCRIPT_RESTORE_DETAILS);
+        await cdpEval(debuggee, 'window.scrollTo(0, window.__w2pScrollY || 0); delete window.__w2pScrollY');
+      } else {
+        await cdpEval(debuggee, SCRIPT_REMOVE_RAF_SHIM);
+      }
+
+      return {
+        base64,
+        title,
+        verification,
+        paper: computed.paper,
+        landscape: computed.landscape,
+        viewportWidth: computed.viewportWidth,
+        paperWidth: computed.paperWidth,
+        paperHeight: computed.paperHeight,
+        scale: computed.scale,
+      };
+    } catch (e) {
+      if (!opts.isBackgroundTab) {
+        try { await cdpEval(debuggee, SCRIPT_RESTORE_SLIDERS); } catch {}
+        try { await cdpEval(debuggee, SCRIPT_RESTORE_DETAILS); } catch {}
+        try { await cdpEval(debuggee, SCRIPT_RESTORE_PRINT_LAYOUT); } catch {}
+        try { await cdpEval(debuggee, 'window.scrollTo(0, window.__w2pScrollY || 0); delete window.__w2pScrollY'); } catch {}
+      } else {
+        try { await cdpEval(debuggee, SCRIPT_REMOVE_RAF_SHIM); } catch {}
+      }
+      throw e;
+    } finally {
+      if (attached) {
+        try { await chrome.debugger.sendCommand(debuggee, 'Emulation.clearDeviceMetricsOverride'); } catch {}
+        try { await chrome.debugger.sendCommand(debuggee, 'Emulation.setEmulatedMedia', { media: '' }); } catch {}
+        if (!opts.isBackgroundTab) {
+          try { await cdpEval(debuggee, 'window.dispatchEvent(new Event("resize"))'); } catch {}
+        }
+        try { await chrome.debugger.detach(debuggee); } catch {}
+      }
+    }
+  }
+
+  async function generatePdf(sourceTabId: number, sourceUrl: string, alreadyLocked = false) {
+    if (isRestrictedUrl(sourceUrl)) {
+      throw new Error('cannot attach to this target: restricted URL');
+    }
+    if (!alreadyLocked && busyTabs.has(sourceTabId)) {
+      throw new Error('PDF generation already in progress on this tab');
+    }
+    if (!alreadyLocked) busyTabs.add(sourceTabId);
+
+    try {
+      const settings = await getSettings();
+      const isTranslated = await detectTranslated(sourceTabId);
+      if (isTranslated) console.log('[webpage2pdf] translated page — live tab preserves translation');
+
+      const rendered = await renderTabToPdf(sourceTabId, sourceUrl, {
+        paper: settings.paper,
+        landscape: false,
+        viewportWidth: 1920,
+        printBackground: true,
+        displayHeaderFooter: true,
+        isBackgroundTab: false,
+      });
+
+      const base64 = rendered.base64;
+      const verification = rendered.verification;
 
       // ── Save ──
       const filenameOnly = buildFilename(sourceUrl, { ...settings, customDir: settings.saveMode === 'downloads' ? settings.customDir : '' });
@@ -705,25 +745,25 @@ export default defineBackground(() => {
 
       const saveAs = settings.saveMode === 'ask';
       const fname = buildFilename(sourceUrl, settings);
-      console.log('[webpage2pdf] downloading', { paper: settings.paper, paperWidth, paperHeight, scale, filename: fname, saveAs, bytes: verification.sizeBytes, pages: verification.pageCount, saveMode: settings.saveMode });
+      console.log('[webpage2pdf] downloading', {
+        paper: settings.paper,
+        paperWidth: rendered.paperWidth,
+        paperHeight: rendered.paperHeight,
+        scale: rendered.scale,
+        filename: fname,
+        saveAs,
+        bytes: verification.sizeBytes,
+        pages: verification.pageCount,
+        saveMode: settings.saveMode,
+      });
       const downloadId = await downloadViaDataUrlOrBlob(base64, fname, saveAs);
       console.log('[webpage2pdf] download started id', downloadId, fname);
       return { filename: fname, downloadId, paper: settings.paper, saveMode: settings.saveMode, verification };
-
     } catch (e) {
-      // Attempt to restore page state even on error
-      try { await cdpEval(debuggee, SCRIPT_RESTORE_SLIDERS); } catch {}
-      try { await cdpEval(debuggee, SCRIPT_RESTORE_DETAILS); } catch {}
-      try { await cdpEval(debuggee, SCRIPT_RESTORE_HEADERS); } catch {}
-      try { await cdpEval(debuggee, 'window.scrollTo(0, window.__w2pScrollY || 0); delete window.__w2pScrollY'); } catch {}
       console.error('[webpage2pdf] generatePdf error', e);
       throw e;
     } finally {
-      if (attached) {
-        try { await chrome.debugger.sendCommand(debuggee, 'Emulation.clearDeviceMetricsOverride'); } catch {}
-        try { await chrome.debugger.sendCommand(debuggee, 'Emulation.setEmulatedMedia', { media: '' }); } catch {}
-        try { await chrome.debugger.detach(debuggee); } catch {}
-      }
+      if (!alreadyLocked) busyTabs.delete(sourceTabId);
     }
   }
 

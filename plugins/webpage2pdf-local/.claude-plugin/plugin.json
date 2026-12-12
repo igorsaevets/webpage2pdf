@@ -1,0 +1,37 @@
+{
+  "name": "webpage2pdf",
+  "displayName": "webpage2pdf",
+  "description": "Save any webpage or active Chrome tab as a crisp 1920px desktop PDF with genuine selectable vector text (A4/Letter, portrait/landscape). Runs webpage2pdf-mcp locally; with optional Agent Bridge, renders inside the user's real browser with cookies and SPA state.",
+  "author": {
+    "name": "Igor Saevets",
+    "url": "https://github.com/igorsaevets"
+  },
+  "homepage": "https://github.com/igorsaevets/webpage2pdf",
+  "repository": "https://github.com/igorsaevets/webpage2pdf",
+  "license": "MIT",
+  "keywords": ["pdf", "webpage-to-pdf", "html-to-pdf", "cdp", "desktop-layout", "mcp"],
+  "icon": "./icon.png",
+  "documentationUrl": "https://github.com/igorsaevets/webpage2pdf/tree/main/mcp",
+  "supportUrl": "https://github.com/igorsaevets/webpage2pdf/issues",
+  "privacyPolicyUrl": "https://raw.githubusercontent.com/igorsaevets/webpage2pdf/main/PRIVACY.md",
+  "skills": "./skills/",
+  "mcpServers": {
+    "webpage2pdf": {
+      "command": "npx",
+      "args": ["-y", "webpage2pdf-mcp"],
+      "env": {
+        "WEBPAGE2PDF_BRIDGE_KEY": "${user_config.bridge_key}"
+      }
+    }
+  },
+  "userConfig": {
+    "bridge_key": {
+      "type": "string",
+      "title": "Agent Bridge key (optional)",
+      "description": "Leave empty to use local headless Chrome for public URLs. To capture open tabs or signed-in pages via your real browser: open the webpage2pdf popup, turn on AI Agent Bridge, click Copy key, and paste it here.",
+      "sensitive": true,
+      "required": false,
+      "default": ""
+    }
+  }
+}

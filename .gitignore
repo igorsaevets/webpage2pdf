@@ -12,3 +12,6 @@ brief-*.md
 test_*.py
 debug_launch.py
 inspect_cws.py
+mcp/node_modules
+mcp/dist
+*.mcpb

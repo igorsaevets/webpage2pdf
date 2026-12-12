@@ -1,6 +1,6 @@
 {
   "name": "webpage2pdf",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Save any webpage as a real PDF with selectable text \u2014 desktop layout, not mobile. Fixes Chrome's 740px print collapse.",
   "type": "module",
   "scripts": {

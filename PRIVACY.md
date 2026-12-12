@@ -1,6 +1,6 @@
 # webpage2pdf — Privacy Policy
 
-**Last updated:** 2026-09-01
+**Last updated:** 2026-12-12
 **Extension:** webpage2pdf — desktop PDF with text layer (Chrome MV3)
 **Contact:** https://github.com/igorsaevets/webpage2pdf (Issues)
 
@@ -24,7 +24,15 @@ Save the currently open webpage as a PDF that looks exactly like the desktop ver
 - `downloads` — save the resulting PDF.
 - `storage` — remember your paper/save preferences.
 - `scripting` — detect translated pages (Google Translate / DeepL) to preserve translation; inject helpers for lazy images.
+- `contextMenus` - the right-click item "Save page as PDF (desktop)".
+- `alarms` - one 30-second timer, used only while the optional AI Agent Bridge switch is on (see below); it is cleared when the switch is turned off.
 - `nativeMessaging` — optional; only if you install the separate host to save outside Downloads. Without the host the extension falls back to Downloads and shows a warning.
+
+## Optional AI Agent Bridge (off by default)
+The popup has a switch, **off by default**. Only when you turn it on, the extension connects to `ws://127.0.0.1:3035-3042` - a port on **your own computer only** - to the open-source `webpage2pdf-mcp` server that you run yourself for your AI assistant (Claude Code, Cursor, Antigravity, Claude Desktop).
+- The connection is protected by a random pairing key generated locally and stored in `chrome.storage.local`; both sides prove they know it with HMAC-SHA256, and the extension never sends the key itself.
+- On a request from that local server the extension renders a URL in a background tab, or the active tab, into a PDF and hands the PDF **only to that local process**. Nothing is sent to any remote server, and the extension makes no network requests of its own.
+- Turning the switch off disconnects it and removes the reconnect timer.
 
 ## Third-party sharing
 None. No data is shared with any third party.

@@ -1257,7 +1257,18 @@ TOP_CUSTOM = {
         'errRestrictedPage': 'Нельзя сохранять системные страницы (chrome://, Web Store). Откройте любой обычный сайт.',
         'errTabClosed': 'Вкладка была закрыта до завершения создания PDF.',
         'errUserCancelled': 'Генерация PDF отменена (плашка отладки закрыта).',
-        'errGeneric': 'Не удалось создать PDF: $1'
+        'errGeneric': 'Не удалось создать PDF: $1',
+        'bridgeLabel': '🤖 AI Agent Bridge',
+        'bridgeStatusOff': 'Выкл',
+        'bridgeStatusConnecting': 'Подключение…',
+        'bridgeStatusConnected': 'Подключено',
+        'bridgeHelpConnected': 'ИИ-агенты могут сохранять URL и активную вкладку через webpage2pdf-mcp.',
+        'bridgeBtnShow': 'Показать',
+        'bridgeBtnHide': 'Скрыть',
+        'bridgeBtnCopy': 'Копировать ключ',
+        'bridgeBtnCopied': 'Скопировано',
+        'bridgeBtnNew': 'Новый ключ',
+        'bridgeKeyHint': 'Укажите WEBPAGE2PDF_BRIDGE_KEY в конфиге webpage2pdf-mcp (порты 3035-3042) для доступа ИИ-агентов.'
     },
     'zh_CN': {
         'contextMenuSave': '保存网页为桌面版 PDF',
@@ -1448,6 +1459,28 @@ for code, msgs in LOCALES.items():
         msgs['errUserCancelled'] = 'PDF generation was cancelled (debugging bar closed).'
     if 'errGeneric' not in msgs:
         msgs['errGeneric'] = 'Failed to generate PDF: $1'
+    if 'bridgeLabel' not in msgs:
+        msgs['bridgeLabel'] = '🤖 AI Agent Bridge'
+    if 'bridgeStatusOff' not in msgs:
+        msgs['bridgeStatusOff'] = 'Off'
+    if 'bridgeStatusConnecting' not in msgs:
+        msgs['bridgeStatusConnecting'] = 'Connecting…'
+    if 'bridgeStatusConnected' not in msgs:
+        msgs['bridgeStatusConnected'] = 'Connected'
+    if 'bridgeHelpConnected' not in msgs:
+        msgs['bridgeHelpConnected'] = 'AI agents can now render URLs and your active tab via webpage2pdf-mcp.'
+    if 'bridgeBtnShow' not in msgs:
+        msgs['bridgeBtnShow'] = 'Show'
+    if 'bridgeBtnHide' not in msgs:
+        msgs['bridgeBtnHide'] = 'Hide'
+    if 'bridgeBtnCopy' not in msgs:
+        msgs['bridgeBtnCopy'] = 'Copy key'
+    if 'bridgeBtnCopied' not in msgs:
+        msgs['bridgeBtnCopied'] = 'Copied'
+    if 'bridgeBtnNew' not in msgs:
+        msgs['bridgeBtnNew'] = 'New key'
+    if 'bridgeKeyHint' not in msgs:
+        msgs['bridgeKeyHint'] = 'Set WEBPAGE2PDF_BRIDGE_KEY in your webpage2pdf-mcp server config (ports 3035-3042) to let AI agents capture open or signed-in tabs.'
 
 print(f"Total locales registered: {len(LOCALES)}")
 

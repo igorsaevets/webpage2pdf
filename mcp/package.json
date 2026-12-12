@@ -1,0 +1,73 @@
+{
+  "name": "webpage2pdf-mcp",
+  "version": "0.1.0",
+  "mcpName": "io.github.igorsaevets/webpage2pdf-mcp",
+  "description": "MCP server and CLI for AI agents to convert any webpage into a crisp 1920px desktop PDF with selectable vector text via Agent Bridge or local headless Chrome.",
+  "type": "module",
+  "bin": {
+    "webpage2pdf-mcp": "./dist/index.js",
+    "webpage2pdf": "./dist/cli.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "llms-install.md",
+    "LICENSE",
+    "manifest.json",
+    "icon.png"
+  ],
+  "engines": {
+    "node": ">=20.18.1"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node -e \"import('node:fs').then(({chmodSync})=>{try{chmodSync('dist/index.js',0o755);chmodSync('dist/cli.js',0o755);}catch{}})\"",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "start": "node dist/index.js",
+    "pack:mcpb": "node scripts/pack-mcpb.mjs"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.0.0",
+    "puppeteer-core": "^24.43.1",
+    "ws": "^8.18.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/ws": "^8.18.1",
+    "typescript": "^5.7.2",
+    "vitest": "^3.2.0"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "pdf",
+    "webpage-to-pdf",
+    "html-to-pdf",
+    "chrome-devtools-protocol",
+    "cdp",
+    "ai-agent",
+    "claude",
+    "cursor",
+    "webpage2pdf"
+  ],
+  "author": {
+    "name": "Igor Saevets",
+    "url": "https://github.com/igorsaevets"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/igorsaevets/webpage2pdf",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/igorsaevets/webpage2pdf.git",
+    "directory": "mcp"
+  },
+  "bugs": {
+    "url": "https://github.com/igorsaevets/webpage2pdf/issues"
+  }
+}

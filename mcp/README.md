@@ -1,0 +1,67 @@
+# webpage2pdf-mcp
+
+> Give AI agents (Claude Code, Claude Desktop, Antigravity, Cursor, Codex, Gemini CLI) the ability to render any webpage or active Chrome tab into a crisp **1920px desktop PDF** with **selectable, searchable vector text**.
+
+Companion to the [webpage2pdf Chrome extension](https://github.com/igorsaevets/webpage2pdf) (`cegjlapelggifcbenhbbannadlajccbn`). Runs 100% locally on your machine — zero cloud APIs, zero telemetry.
+
+## Features
+
+- **Fixes Chrome's 740px print collapse:** Emulates Full HD desktop (`1920px` default, configurable `1024–3840px`) and applies Blink overflow containment (`contain: size` + pre-transform tracking) so wide hero sections, sidebars, grids, and marquees never collapse or shrink.
+- **Two execution modes:**
+  1. **Agent Bridge (`ws://127.0.0.1:3035–3042`, HMAC-SHA256):** Pairs with your open Chrome via `WEBPAGE2PDF_BRIDGE_KEY`. Supports both background-tab URL rendering (preserving cookies/logins) and `active_tab: true` in-place capture (preserving SPA state, filters, and Google Translate / DeepL translations).
+  2. **Headless Chrome / Edge / Brave Fallback:** Uses your already-installed browser via `puppeteer-core` (~2 MB package, no 300 MB Chromium download) with DNS-aware SSRF guards.
+- **Vector text layer:** Powered by Chromium's CDP `Page.printToPDF`, never raster screenshots.
+
+## Quick Start
+
+### MCP Server (`npx` or local repo)
+
+```bash
+# Claude Code
+claude mcp add webpage2pdf -- npx -y webpage2pdf-mcp
+
+# Antigravity
+agy mcp add webpage2pdf npx -y webpage2pdf-mcp
+
+# Codex CLI
+codex mcp add webpage2pdf -- npx -y webpage2pdf-mcp
+
+# Gemini CLI
+gemini mcp add webpage2pdf npx -y webpage2pdf-mcp
+```
+
+Or install the `.mcpb` one-click bundle in **Claude Desktop -> Settings -> Extensions -> Advanced -> Install Extension...** (`npm run pack:mcpb`).
+
+See [`llms-install.md`](./llms-install.md) for machine-readable agent instructions and troubleshooting.
+
+### CLI
+
+```bash
+npx webpage2pdf-mcp https://example.com -o ./example.pdf
+npx webpage2pdf-mcp https://example.com --paper letter --landscape --width 1440
+```
+
+## Pairing AI Agent Bridge
+
+1. Open the **webpage2pdf** Chrome extension popup.
+2. Enable **AI Agent Bridge** and click **Copy key**.
+3. Pass `WEBPAGE2PDF_BRIDGE_KEY` to your MCP client environment:
+   ```json
+   {
+     "mcpServers": {
+       "webpage2pdf": {
+         "command": "npx",
+         "args": ["-y", "webpage2pdf-mcp"],
+         "env": {
+           "WEBPAGE2PDF_BRIDGE_KEY": "<paste-43-char-key>"
+         }
+       }
+     }
+   }
+   ```
+4. Fully restart your MCP client. Port `3035–3042` is used automatically (avoiding collisions with `page2ai-mcp` on `3025–3032`).
+
+## Tools
+
+- `webpage_to_pdf`: `{ url?, active_tab?, output_path?, paper?: "a4"|"letter", landscape?, print_background?, display_header_footer?, viewport_width?, timeout_ms? }`
+- `webpage2pdf_status`: Inspects Agent Bridge pairing state, port, and detected headless browser executable.
