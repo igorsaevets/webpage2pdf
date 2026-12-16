@@ -21,7 +21,7 @@ import {
   SCRIPT_POLL_IMAGES,
   SCRIPT_PRELOAD_BG,
   SCRIPT_PREPARE_PRINT_LAYOUT,
-  SCRIPT_RESTORE_DETAILS,
+  SCRIPT_RESTORE_AFTER_PRINT,
   SCRIPT_RESTORE_PRINT_LAYOUT,
   SCRIPT_RESTORE_SLIDERS,
   SCRIPT_SCROLL_BOUNCE,
@@ -259,7 +259,7 @@ export async function printLoadedPage(page: Page, opts: HeadlessRenderOptions, m
     const pdf = (await client.send('Page.printToPDF', computed.printToPdfParams)) as { data: string };
 
     await cdpEval(SCRIPT_RESTORE_PRINT_LAYOUT).catch(() => undefined);
-    await cdpEval(SCRIPT_RESTORE_DETAILS).catch(() => undefined);
+    await cdpEval(SCRIPT_RESTORE_AFTER_PRINT).catch(() => undefined);
 
     const verification = verifyPdfData(pdf.data);
     if (!verification.ok) {
@@ -303,6 +303,8 @@ export async function printLoadedPage(page: Page, opts: HeadlessRenderOptions, m
   });
 
   // Page scripts are paused for the print call only: no beforeprint handler can rewrite the page as it is printed.
+  // Pausing drops every task that comes due meanwhile (timers, animation frames), which is harmless here because this
+  // page is closed after the print; the extension prints the user's own tab and stops only the print handlers instead.
   let printed: { data: string };
   await client.send('Emulation.setScriptExecutionDisabled', { value: true });
   try {
@@ -312,7 +314,7 @@ export async function printLoadedPage(page: Page, opts: HeadlessRenderOptions, m
   }
 
   await cdpEval(SCRIPT_RESTORE_PRINT_LAYOUT).catch(() => undefined);
-  await cdpEval(SCRIPT_RESTORE_DETAILS).catch(() => undefined);
+  await cdpEval(SCRIPT_RESTORE_AFTER_PRINT).catch(() => undefined);
 
   const verification = verifyPdfData(printed.data);
   if (!verification.ok) {

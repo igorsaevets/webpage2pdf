@@ -73,6 +73,7 @@ export function parseFriendlyError(rawError: any): string {
 
   // Fallback: clean technical prefix and return friendly format
   const cleanMsg = msg.replace(/^Error:\s*/i, '').slice(0, 120);
-  const template = chrome.i18n.getMessage('errGeneric') || 'Failed to generate PDF: $1';
-  return template.replace('$1', cleanMsg);
+  // The reason goes in as the message's substitution: called without one, getMessage() returns "$1" already emptied,
+  // and the popup showed "Failed to generate PDF:" with no reason (F-01).
+  return chrome.i18n.getMessage('errGeneric', [cleanMsg]) || `Failed to generate PDF: ${cleanMsg}`;
 }

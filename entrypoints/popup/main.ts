@@ -227,15 +227,18 @@ async function checkCurrentTab() {
 }
 void checkCurrentTab();
 
+/** A reason the popup found itself, already worded for the user; any other error is worded by parseFriendlyError. */
+class UserFacingError extends Error {}
+
 btn.addEventListener('click', async () => {
   btn.disabled = true;
   btn.textContent = chrome.i18n.getMessage('statusGenerating') || 'Generating…';
   showLog(chrome.i18n.getMessage('logAttaching') || 'Attaching debugger, forcing desktop 1920px, rendering PDF…');
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (!tab?.id) throw new Error(chrome.i18n.getMessage('logActiveTab') || 'No active tab');
+    if (!tab?.id) throw new UserFacingError(chrome.i18n.getMessage('logActiveTab') || 'No active tab');
     if (isRestrictedUrl(tab.url)) {
-      throw new Error(
+      throw new UserFacingError(
         chrome.i18n.getMessage('errRestrictedPage') ||
           'Cannot capture internal browser pages (chrome://, Web Store). Try on any standard website.',
       );
@@ -252,7 +255,7 @@ btn.addEventListener('click', async () => {
     btn.textContent = chrome.i18n.getMessage('statusSaved') || 'Saved ✓';
     void refreshHint();
   } catch (e: any) {
-    const msg = parseFriendlyError(e);
+    const msg = e instanceof UserFacingError ? e.message : parseFriendlyError(e);
     showLog('✗ ' + msg);
     btn.textContent = chrome.i18n.getMessage('statusError') || 'Error - retry';
     console.error(e);

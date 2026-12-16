@@ -58,7 +58,11 @@ export const SCRIPT_FORCE_LAZY = `(function(){
         if(!isBgEl) return;
       }
       var safeVal=val.replace(/["\\\\]/g, '\\\\$&');
+      // Recorded so that SCRIPT_RESTORE_AFTER_PRINT can put the element's own inline value back.
+      var bgUndo={ el: el, hadStyle: el.hasAttribute('style'), oldValue: el.style.getPropertyValue('background-image'), oldPriority: el.style.getPropertyPriority('background-image') };
       el.style.setProperty('background-image', 'url("' + safeVal + '")', 'important');
+      bgUndo.value=el.style.getPropertyValue('background-image');
+      (window.__w2pLazyUndo = window.__w2pLazyUndo || []).push(bgUndo);
       if(!window.__w2pBgSeen[val] && window.__w2pBgImgs.length < 250){
         window.__w2pBgSeen[val]=1;
         var bgImg=new Image();
@@ -124,54 +128,62 @@ export const SCRIPT_PRELOAD_BG = `(function(){
 
 export const SCRIPT_EXPAND_HIDDEN = `(function(){
   try {
+    // Every change is recorded in window.__w2pUnhideUndo so that it can be put back exactly: slides before the print
+    // (SCRIPT_RESTORE_SLIDERS), tab panels after it (SCRIPT_RESTORE_AFTER_PRINT). One rule changes an element at most.
+    var undo = window.__w2pUnhideUndo = window.__w2pUnhideUndo || [];
+    function claim(el, group){
+      if(el.hasAttribute('data-w2p-unhidden')) return false;
+      undo.push({ el: el, group: group, kind: 'claim', hadStyle: el.hasAttribute('style') });
+      el.setAttribute('data-w2p-unhidden','1');
+      return true;
+    }
+    function setProp(el, group, prop, val){
+      var u = { el: el, group: group, kind: 'style', name: prop, oldValue: el.style.getPropertyValue(prop), oldPriority: el.style.getPropertyPriority(prop) };
+      el.style.setProperty(prop, val, 'important');
+      u.value = el.style.getPropertyValue(prop);
+      undo.push(u);
+    }
+    function setAttr(el, group, name, val){
+      undo.push({ el: el, group: group, kind: 'attr', name: name, old: el.getAttribute(name), value: val });
+      if(val === null) el.removeAttribute(name); else el.setAttribute(name, val);
+    }
     // Swiper slides
     document.querySelectorAll('.swiper-slide').forEach(function(s){
-      if(getComputedStyle(s).display==='none' || getComputedStyle(s).visibility==='hidden'){
-        s.style.setProperty('visibility','visible','important');
-        s.style.setProperty('display','block','important');
-        s.setAttribute('data-w2p-unhidden','1');
+      if((getComputedStyle(s).display==='none' || getComputedStyle(s).visibility==='hidden') && claim(s, 'slide')){
+        setProp(s, 'slide', 'visibility', 'visible');
+        setProp(s, 'slide', 'display', 'block');
       }
     });
     // Slick slides
     document.querySelectorAll('.slick-slide[aria-hidden="true"]').forEach(function(s){
-      s.style.setProperty('visibility','visible','important');
-      s.setAttribute('data-w2p-unhidden','1');
+      if(claim(s, 'slide')) setProp(s, 'slide', 'visibility', 'visible');
     });
     // Bootstrap carousel items
     document.querySelectorAll('.carousel-item:not(.active)').forEach(function(s){
-      s.style.setProperty('display','block','important');
-      s.style.setProperty('position','absolute','important');
-      s.style.setProperty('visibility','visible','important');
-      s.style.setProperty('opacity','0','important');
-      s.setAttribute('data-w2p-unhidden','1');
+      if(!claim(s, 'slide')) return;
+      setProp(s, 'slide', 'display', 'block');
+      setProp(s, 'slide', 'position', 'absolute');
+      setProp(s, 'slide', 'visibility', 'visible');
+      setProp(s, 'slide', 'opacity', '0');
     });
     // Owl carousel
     document.querySelectorAll('.owl-item').forEach(function(s){
-      if(getComputedStyle(s).display==='none'){
-        s.style.setProperty('display','block','important');
-        s.setAttribute('data-w2p-unhidden','1');
-      }
+      if(getComputedStyle(s).display==='none' && claim(s, 'slide')) setProp(s, 'slide', 'display', 'block');
     });
     // Flickity
     document.querySelectorAll('.flickity-slider .slide, .flickity-cell').forEach(function(s){
-      if(getComputedStyle(s).display==='none'){
-        s.style.setProperty('display','block','important');
-        s.setAttribute('data-w2p-unhidden','1');
-      }
+      if(getComputedStyle(s).display==='none' && claim(s, 'slide')) setProp(s, 'slide', 'display', 'block');
     });
     // Splide
     document.querySelectorAll('.splide__slide').forEach(function(s){
-      if(getComputedStyle(s).visibility==='hidden'){
-        s.style.setProperty('visibility','visible','important');
-        s.setAttribute('data-w2p-unhidden','1');
-      }
+      if(getComputedStyle(s).visibility==='hidden' && claim(s, 'slide')) setProp(s, 'slide', 'visibility', 'visible');
     });
-    // Generic tab panels
+    // Generic tab panels: printed open, like closed <details>
     document.querySelectorAll('[role="tabpanel"][hidden], [role="tabpanel"][aria-hidden="true"]').forEach(function(s){
-      s.removeAttribute('hidden');
-      s.setAttribute('aria-hidden','false');
-      s.style.setProperty('display','block','important');
-      s.setAttribute('data-w2p-unhidden','1');
+      if(!claim(s, 'panel')) return;
+      setAttr(s, 'panel', 'hidden', null);
+      setAttr(s, 'panel', 'aria-hidden', 'false');
+      setProp(s, 'panel', 'display', 'block');
     });
     // details/summary — expand all
     document.querySelectorAll('details:not([open])').forEach(function(d){
@@ -191,26 +203,67 @@ export const SCRIPT_EXPAND_HIDDEN = `(function(){
   return true;
 })()`;
 
+/** Replays window.__w2pUnhideUndo backwards for one group ('slide', 'panel') or for all (null). A value the page itself
+ * changed after SCRIPT_EXPAND_HIDDEN is left as the page set it. */
+const RESTORE_UNHIDDEN_FN = `function w2pRestoreUnhidden(group){
+  var undo = window.__w2pUnhideUndo || [];
+  var keep = [];
+  for (var i = undo.length - 1; i >= 0; i--) {
+    var u = undo[i];
+    if (group && u.group !== group) { keep.unshift(u); continue; }
+    try {
+      var el = u.el;
+      if (u.kind === 'style') {
+        if (el.style.getPropertyValue(u.name) === u.value && el.style.getPropertyPriority(u.name) === 'important') {
+          if (u.oldValue) el.style.setProperty(u.name, u.oldValue, u.oldPriority); else el.style.removeProperty(u.name);
+        }
+      } else if (u.kind === 'attr') {
+        if (el.getAttribute(u.name) === u.value) {
+          if (u.old === null) el.removeAttribute(u.name); else el.setAttribute(u.name, u.old);
+        }
+      } else {
+        el.removeAttribute('data-w2p-unhidden');
+        if (!u.hadStyle && el.style.length === 0) el.removeAttribute('style');
+      }
+    } catch(e){}
+  }
+  if (keep.length) window.__w2pUnhideUndo = keep; else delete window.__w2pUnhideUndo;
+}`;
+
+/** Before the print: slides go back to how the page shows them (only the active one). */
 export const SCRIPT_RESTORE_SLIDERS = `(function(){
-  try {
-    document.querySelectorAll('[data-w2p-unhidden]').forEach(function(el){
-      el.style.removeProperty('visibility');
-      el.style.removeProperty('display');
-      el.style.removeProperty('position');
-      el.style.removeProperty('opacity');
-      el.removeAttribute('data-w2p-unhidden');
-    });
-  } catch(e){}
+  ${RESTORE_UNHIDDEN_FN}
+  try { w2pRestoreUnhidden('slide'); } catch(e){}
   return true;
 })()`;
 
-export const SCRIPT_RESTORE_DETAILS = `(function(){
+/** After the print (and on failure): everything else the preparation changed in the page goes back - tab panels,
+ * <details>, the <noscript> image copies, lazy CSS backgrounds - so the user's live tab is left as it was. Images
+ * that were made to load stay loaded. */
+export const SCRIPT_RESTORE_AFTER_PRINT = `(function(){
+  ${RESTORE_UNHIDDEN_FN}
+  try { w2pRestoreUnhidden(null); } catch(e){}
   try {
     document.querySelectorAll('[data-w2p-opened]').forEach(function(d){
       d.removeAttribute('open');
       d.removeAttribute('data-w2p-opened');
     });
   } catch(e){}
+  try {
+    document.querySelectorAll('img[data-w2p-noscript]').forEach(function(img){ img.remove(); });
+  } catch(e){}
+  try {
+    var bg = window.__w2pLazyUndo || [];
+    for (var i = bg.length - 1; i >= 0; i--) {
+      var u = bg[i];
+      if (u.el.style.getPropertyValue('background-image') !== u.value || u.el.style.getPropertyPriority('background-image') !== 'important') continue;
+      if (u.oldValue) u.el.style.setProperty('background-image', u.oldValue, u.oldPriority); else u.el.style.removeProperty('background-image');
+      if (!u.hadStyle && u.el.style.length === 0) u.el.removeAttribute('style');
+    }
+  } catch(e){}
+  delete window.__w2pLazyUndo;
+  delete window.__w2pBgImgs;
+  delete window.__w2pBgSeen;
   return true;
 })()`;
 

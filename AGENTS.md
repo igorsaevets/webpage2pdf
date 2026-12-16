@@ -60,6 +60,16 @@ the stamp at the top and at the bottom, and checks every page. Two variables add
 Then run `python mcp/scripts/filing_copy_readback.py <dir>` (needs PyMuPDF and NumPy). It reads each PDF as a reader
 sees it and prints OK or FAIL per page, then `VERDICT: OK` only if every copy passes and every `nc-*` fails.
 
+**Extension end-to-end** (`scripts/extension-filing-e2e.mjs`): it drives the built extension in a real Chrome. It:
+- saves through the popup and the Agent Bridge;
+- checks each saved PDF and its record;
+- checks that the live page still runs and shows the same view after the save.
+
+Build first: `npm run build` here, and in `mcp/` as well for the bridge checks. Then run
+`node scripts/extension-filing-e2e.mjs --chrome <chrome executable> --out <new folder> --headed`; `--only popup` or
+`--only bridge` runs one part. It prints OK or FAIL per check and ends with `VERDICT: OK` or `VERDICT: FAIL`. The
+negative control is the same command with `--ext <an older build>`: it must end with `VERDICT: FAIL`.
+
 `.mcp.json` starts `mcp/dist/index.js`, which exists only after `npm run build` in `mcp/`.
 
 ## Hard rules

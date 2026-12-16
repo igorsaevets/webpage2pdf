@@ -232,7 +232,7 @@ describe.skipIf(!chromePath)('filing copy: crafted hostile pages (shared engine,
       expect(record.url).toBe(url);
       expect(record.stamp.position).toBe(position);
       expect(record.pdf.freeBottomPt).toBeCloseTo(FREE_BOTTOM_PT, 1);
-      expect(record.printer.scriptsPausedForPrint).toBe(true);
+      expect(record.printer.printHandlersStopped).toBe(true);
       const bytes = new Uint8Array(Buffer.from(res.pdfBase64, 'base64'));
       expect(sha256(bytes)).toBe(record.pdf.sha256);
       expect(record.pdf.bytes).toBe(bytes.length);

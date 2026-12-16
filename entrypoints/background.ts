@@ -6,7 +6,7 @@ import {
   SCRIPT_PRELOAD_BG,
   SCRIPT_PREPARE_PRINT_LAYOUT,
   SCRIPT_REMOVE_RAF_SHIM,
-  SCRIPT_RESTORE_DETAILS,
+  SCRIPT_RESTORE_AFTER_PRINT,
   SCRIPT_RESTORE_PRINT_LAYOUT,
   SCRIPT_RESTORE_SLIDERS,
   SCRIPT_SCROLL_BOUNCE,
@@ -406,7 +406,9 @@ export default defineBackground(() => {
       if (tabId) {
         generatePdf(tabId, url ?? '')
           .then((res) => sendResponse({ ok: true, ...res }))
-          .catch((e) => sendResponse({ ok: false, error: parseFriendlyError(e) }));
+          // The popup words the reason for the user: worded here as well, it read "Failed to generate PDF: Failed to
+          // generate PDF: ..." (F-01).
+          .catch((e) => sendResponse({ ok: false, error: String(e?.message ?? e) }));
         return true;
       }
     }
@@ -594,8 +596,179 @@ export default defineBackground(() => {
     return m ? `Chrome ${m[1]}` : 'a Chromium-based browser';
   }
 
-  /** Print the prepared tab as the unstamped base of a filing copy. Page scripts are paused for the print call only,
-   * so no beforeprint handler can rewrite the page while it is printed. */
+  /** Take one print listener off the window it is on, and put it back. They call the browser's own removeEventListener
+   * and addEventListener: Angular's zone.js replaces both and keeps the originals under __zone_symbol__, and its
+   * addEventListener would not give the listener back to the browser while the page still has zone listeners for that
+   * event (zone.js events.ts, customScheduleGlobal). */
+  const PRINT_HANDLER_OFF = 'function (t, h, c) { if (this["on" + t] === h) { this["on" + t] = null; return true; }'
+    + ' var P = EventTarget.prototype; (P.__zone_symbol__removeEventListener || P.removeEventListener).call(this, t, h, c); return false; }';
+  const PRINT_HANDLER_BACK = 'function (t, h, o, attr) { var P = EventTarget.prototype;'
+    + ' if (!attr) (P.__zone_symbol__addEventListener || P.addEventListener).call(this, t, h, o);'
+    + ' else if (this["on" + t] === null) this["on" + t] = h; }';
+
+  /** Page.printToPDF with the page's own print handlers kept out of it. A beforeprint handler runs just before the
+   * page is laid out for printing, so a page could rewrite what the filing copy shows. Every beforeprint and afterprint
+   * listener and on-attribute handler of the page's windows (the top one and every frame printed with it) is taken off
+   * for the print call and put back afterwards. Event-listener breakpoints watch the print: if a
+   * print handler still runs (one the page added meanwhile, or one another extension added), the copy is refused.
+   *
+   * Two simpler ways do not work in the user's own tab (F-01, measured in Chrome 159):
+   * - Emulation.setScriptExecutionDisabled drops every task that comes due while it is on: requestAnimationFrame
+   *   loops, timer chains and MessageChannel schedulers (React's among them) stopped for good.
+   * - Stopping a handler at its breakpoint needs Debugger.resume({terminateOnResume}) or Runtime.terminateExecution,
+   *   and V8 refuses both to extensions ("not allowed for untrusted clients"), which left the page paused.
+   * Two limits. A listener added with an AbortSignal comes back without it. The listeners come back in the order
+   * DOMDebugger.getEventListeners lists them, capture listeners first: where a page mixes capture and other print
+   * listeners on a window, the capture ones then run first. The console's getEventListeners(), which keeps the page's
+   * order, is not open to extensions: V8 leaves the command-line API out for untrusted clients (injected-script.cc,
+   * InjectedScript::Scope::installCommandLineAPI). */
+  async function printWithPrintHandlersDetached(debuggee: chrome.debugger.Debuggee, params: Record<string, unknown>): Promise<any> {
+    const send = (method: string, p: Record<string, unknown> = {}): Promise<any> => chrome.debugger.sendCommand(debuggee, method, p);
+    const group = 'w2p-print-handlers';
+    let printing = false;
+    let handlersRan = 0;
+    // The main-world context of every frame that prints with the page. A frame in another process gets no print
+    // events (Chromium crbug.com/455764). DOMDebugger.getEventListeners only lists the listeners of the context the
+    // window object was taken in, so each window is taken in its own frame's context.
+    const contexts: number[] = [];
+    const onEvent = (source: chrome.debugger.Debuggee, method: string, p?: any) => {
+      if (source.tabId !== debuggee.tabId) return;
+      if (method === 'Runtime.executionContextCreated' && p?.context?.auxData?.isDefault === true) contexts.push(p.context.id);
+      if (method !== 'Debugger.paused') return;
+      if (printing && p?.reason === 'EventListener' && /^listener:(before|after)print$/.test(String(p?.data?.eventName ?? ''))) handlersRan++;
+      // Every pause resumes as is: a paused page would hold the print, and an extension cannot stop the handler.
+      send('Debugger.resume').catch(() => {});
+    };
+    // An on-attribute handler (window.onbeforeprint) is listed among the listeners at its place; removeEventListener
+    // cannot take it off, so it is set to null and later set back.
+    type Detached = { win: string; type: string; handler: string; attr: boolean; options: { capture: boolean; once: boolean; passive: boolean } };
+    const detached: Detached[] = [];
+    chrome.debugger.onEvent.addListener(onEvent);
+    try {
+      await send('Debugger.enable');
+      for (const eventName of ['beforeprint', 'afterprint']) await send('DOMDebugger.setEventListenerBreakpoint', { eventName });
+      await send('Runtime.enable'); // reports every existing context before it returns
+
+      const wins: string[] = [];
+      for (const contextId of contexts) {
+        try {
+          const w = await send('Runtime.evaluate', { expression: 'window', contextId, objectGroup: group });
+          if (w?.result?.objectId) wins.push(w.result.objectId);
+        } catch {} // a frame that went away meanwhile
+      }
+      for (const win of wins) {
+        const found = await send('DOMDebugger.getEventListeners', { objectId: win });
+        for (const l of found?.listeners ?? []) {
+          if (l.type !== 'beforeprint' && l.type !== 'afterprint') continue;
+          const handler = l.originalHandler?.objectId ?? l.handler?.objectId;
+          if (!handler) continue;
+          const off = await send('Runtime.callFunctionOn', {
+            objectId: win,
+            functionDeclaration: PRINT_HANDLER_OFF,
+            arguments: [{ value: l.type }, { objectId: handler }, { value: !!l.useCapture }],
+            returnByValue: true,
+          });
+          detached.push({ win, type: l.type, handler, attr: off?.result?.value === true, options: { capture: !!l.useCapture, once: !!l.once, passive: !!l.passive } });
+        }
+      }
+
+      printing = true;
+      const printed = await send('Page.printToPDF', params);
+      printing = false;
+      if (handlersRan > 0) {
+        throw new Error('A print handler of this page or of another extension ran during the print, so no filing copy was made.');
+      }
+      return printed;
+    } finally {
+      printing = false;
+      for (const eventName of ['beforeprint', 'afterprint']) {
+        try { await send('DOMDebugger.removeEventListenerBreakpoint', { eventName }); } catch {}
+      }
+      try { await send('Debugger.disable'); } catch {}
+      chrome.debugger.onEvent.removeListener(onEvent);
+      for (const d of detached) {
+        try {
+          // An on-attribute handler the page set meanwhile is kept.
+          await send('Runtime.callFunctionOn', {
+            objectId: d.win,
+            functionDeclaration: PRINT_HANDLER_BACK,
+            arguments: [{ value: d.type }, { objectId: d.handler }, { value: d.options }, { value: d.attr }],
+          });
+        } catch {}
+      }
+      try { await send('Runtime.releaseObjectGroup', { objectGroup: group }); } catch {}
+      try { await send('Runtime.disable'); } catch {}
+    }
+  }
+
+  /** Before the preparation: the tab's width and what the user is looking at - the element a third of the way down the
+   * viewport (fixed and sticky bars skipped) and its distance from the top - with the scroll position as a fallback.
+   * Chrome's "started debugging" bar opens and closes around the save and changes the viewport height, so on a page
+   * with 100vh sections the same scroll position shows other content afterwards (F-01: 1500 came back as 1556).
+   * The element is the first one no taller than half the viewport at that line or up to 160 px below it: when the line
+   * falls between two paragraphs the hit is their container, whose top does not move when content inside it above the
+   * view grows (F-01: a lazy image the print loaded moved the view 49 px). A taller element is the fallback. */
+  const REMEMBER_LIVE_VIEW = `(function () {
+    window.__w2pScrollY = window.scrollY; window.__w2pInnerW = window.innerWidth;
+    var x = window.innerWidth / 2, y = Math.round(window.innerHeight / 3), coarse = null;
+    for (var dy = 0; dy <= 160; dy += 8) {
+      var els = document.elementsFromPoint(x, y + dy);
+      for (var i = 0; i < els.length; i++) {
+        var el = els[i], pinned = false;
+        if (el === document.documentElement || el === document.body) continue;
+        for (var a = el; a && a !== document.body; a = a.parentElement) {
+          var pos = getComputedStyle(a).position;
+          if (pos === 'fixed' || pos === 'sticky') { pinned = true; break; }
+        }
+        if (pinned) continue;
+        var r = el.getBoundingClientRect();
+        if (r.height <= window.innerHeight / 2) { window.__w2pAnchor = { el: el, top: r.top }; return; }
+        if (!coarse) coarse = { el: el, top: r.top };
+        break;
+      }
+    }
+    if (coarse) window.__w2pAnchor = coarse;
+  })()`;
+
+  /** After the print, with the 1920 px emulation cleared: tells the page its viewport changed and brings back what the
+   * user was looking at, once the tab has its own width again. Restored while the print width was still emulated, it
+   * landed elsewhere after the page reflowed (F-01: 1500 px came back as 1164-1220). A hidden tab - Chrome minimized or
+   * covered by another window, as when an AI agent asks over the bridge - gets its width back only when it is shown
+   * again, so the page then restores the view itself, on the first real resize (F-01, a page with overflow-anchor: none
+   * saved from a minimized window: restored at once, paragraph 17 came back as paragraph 24; with scroll anchoring on,
+   * Chrome kept the view by itself). The listener goes through zone.js's own addEventListener when the page has one. */
+  const RESTORE_LIVE_VIEW = `(function () {
+    var a = window.__w2pAnchor, w = window.__w2pInnerW, y = window.__w2pScrollY;
+    delete window.__w2pScrollY; delete window.__w2pInnerW; delete window.__w2pAnchor;
+    window.dispatchEvent(new Event('resize'));
+    function restore() {
+      if (a && a.el.isConnected) window.scrollBy({ top: a.el.getBoundingClientRect().top - a.top, left: 0, behavior: 'instant' });
+      else if (typeof y === 'number') window.scrollTo({ top: y, left: 0, behavior: 'instant' });
+    }
+    if (w === undefined || window.innerWidth === w) { restore(); return 'now'; }
+    var P = EventTarget.prototype, printW = window.innerWidth;
+    var add = P.__zone_symbol__addEventListener || P.addEventListener;
+    var remove = P.__zone_symbol__removeEventListener || P.removeEventListener;
+    function onResize(e) {
+      if (!e.isTrusted || window.innerWidth === printW) return;
+      remove.call(window, 'resize', onResize, true);
+      if (window.innerWidth === w) restore();
+    }
+    add.call(window, 'resize', onResize, true);
+    return 'when the tab is shown again';
+  })()`;
+
+  async function restoreLiveViewport(debuggee: chrome.debugger.Debuggee) {
+    for (let i = 0; i < 20; i++) {
+      const back = (await cdpEval(debuggee, 'window.__w2pInnerW === undefined || window.innerWidth === window.__w2pInnerW'))?.result?.value;
+      if (back !== false) break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    const how = (await cdpEval(debuggee, RESTORE_LIVE_VIEW))?.result?.value;
+    console.debug('[webpage2pdf] view restored:', how);
+  }
+
+  /** Print the prepared tab as the unstamped base of a filing copy, with the page's print handlers kept out of it. */
   async function printFilingBase(
     debuggee: chrome.debugger.Debuggee,
     p: { sourceUrl: string; paper: PaperFormat; landscape: boolean; printBackground: boolean; viewportWidth: number; stampPosition: FilingStampPosition },
@@ -623,13 +796,7 @@ export default defineBackground(() => {
       text,
       stampPosition: p.stampPosition,
     });
-    let printed: any;
-    await chrome.debugger.sendCommand(debuggee, 'Emulation.setScriptExecutionDisabled', { value: true });
-    try {
-      printed = await chrome.debugger.sendCommand(debuggee, 'Page.printToPDF', filingPrintParams(layout, p.printBackground));
-    } finally {
-      try { await chrome.debugger.sendCommand(debuggee, 'Emulation.setScriptExecutionDisabled', { value: false }); } catch {}
-    }
+    const printed = await printWithPrintHandlersDetached(debuggee, filingPrintParams(layout, p.printBackground));
     if (typeof printed?.data !== 'string') throw new Error('Page.printToPDF returned no data');
     const check = verifyPdfData(printed.data);
     if (!check.ok) throw new Error(`PDF verification failed: ${check.reason}`);
@@ -673,7 +840,7 @@ export default defineBackground(() => {
         await cdpTry(debuggee, 'Emulation.setFocusEmulationEnabled', { enabled: true });
         await cdpEval(debuggee, SCRIPT_INSTALL_RAF_SHIM);
       } else {
-        await cdpEval(debuggee, 'window.__w2pScrollY = window.scrollY');
+        await cdpEval(debuggee, REMEMBER_LIVE_VIEW);
       }
 
       const DESKTOP_H = 1080;
@@ -740,9 +907,9 @@ export default defineBackground(() => {
           stampPosition: opts.filingStampPosition ?? 'top',
         });
         if (!opts.isBackgroundTab) {
+          // The scroll position comes back in `finally`, once the tab's own viewport is back.
           await cdpEval(debuggee, SCRIPT_RESTORE_PRINT_LAYOUT);
-          await cdpEval(debuggee, SCRIPT_RESTORE_DETAILS);
-          await cdpEval(debuggee, 'window.scrollTo(0, window.__w2pScrollY || 0); delete window.__w2pScrollY');
+          await cdpEval(debuggee, SCRIPT_RESTORE_AFTER_PRINT);
         } else {
           await cdpEval(debuggee, SCRIPT_REMOVE_RAF_SHIM);
         }
@@ -799,8 +966,7 @@ export default defineBackground(() => {
 
       if (!opts.isBackgroundTab) {
         await cdpEval(debuggee, SCRIPT_RESTORE_PRINT_LAYOUT);
-        await cdpEval(debuggee, SCRIPT_RESTORE_DETAILS);
-        await cdpEval(debuggee, 'window.scrollTo(0, window.__w2pScrollY || 0); delete window.__w2pScrollY');
+        await cdpEval(debuggee, SCRIPT_RESTORE_AFTER_PRINT);
       } else {
         await cdpEval(debuggee, SCRIPT_REMOVE_RAF_SHIM);
       }
@@ -818,10 +984,9 @@ export default defineBackground(() => {
       };
     } catch (e) {
       if (!opts.isBackgroundTab) {
-        try { await cdpEval(debuggee, SCRIPT_RESTORE_SLIDERS); } catch {}
-        try { await cdpEval(debuggee, SCRIPT_RESTORE_DETAILS); } catch {}
+        // Puts back every slide, tab panel, <details> and image copy the preparation changed, whatever step failed.
+        try { await cdpEval(debuggee, SCRIPT_RESTORE_AFTER_PRINT); } catch {}
         try { await cdpEval(debuggee, SCRIPT_RESTORE_PRINT_LAYOUT); } catch {}
-        try { await cdpEval(debuggee, 'window.scrollTo(0, window.__w2pScrollY || 0); delete window.__w2pScrollY'); } catch {}
       } else {
         try { await cdpEval(debuggee, SCRIPT_REMOVE_RAF_SHIM); } catch {}
       }
@@ -831,7 +996,7 @@ export default defineBackground(() => {
         try { await chrome.debugger.sendCommand(debuggee, 'Emulation.clearDeviceMetricsOverride'); } catch {}
         try { await chrome.debugger.sendCommand(debuggee, 'Emulation.setEmulatedMedia', { media: '' }); } catch {}
         if (!opts.isBackgroundTab) {
-          try { await cdpEval(debuggee, 'window.dispatchEvent(new Event("resize"))'); } catch {}
+          try { await restoreLiveViewport(debuggee); } catch {}
         }
         try { await chrome.debugger.detach(debuggee); } catch {}
       }

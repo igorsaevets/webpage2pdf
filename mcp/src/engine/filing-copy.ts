@@ -148,7 +148,10 @@ export interface FilingRecord {
     browser: string;
     viewportWidth: number;
     scale: number;
-    scriptsPausedForPrint: true;
+    /** No print event handler of the page ran during the print. The server pauses the page's scripts for the print
+     * call; the extension takes the page's beforeprint and afterprint handlers off for it and refuses the copy if one
+     * still runs. */
+    printHandlersStopped: true;
   };
   view: { kind: 'live'; session: FilingSession };
   translation: { detected: boolean; how: string };
@@ -160,9 +163,9 @@ export interface FilingRecord {
 /** What the product's preparation scripts change before printing (pdf-scripts.ts). */
 export const FILING_PREPARATION = [
   'lazy images made to load: data-src and similar attributes copied to src/srcset, CSS background images preloaded, images inside <noscript> unwrapped',
-  'hidden carousel slides (Swiper, Slick, Bootstrap, Owl) and closed <details> expanded',
+  'closed <details> and hidden tab panels printed open; hidden carousel slides (Swiper, Slick, Bootstrap, Owl, Flickity, Splide) shown only while the page was scrolled for lazy images, then put back as the page shows them',
   'fixed elements off-screen or low on the screen hidden (display:none); other fixed elements printed once in place (position:absolute); sticky elements made position:relative',
-  'page scripts paused while printing: no beforeprint handler ran',
+  'page scripts that react to printing stopped: no beforeprint handler ran',
 ];
 
 // StandardFonts and the embedder's FontNames are two enums with the same string values.
@@ -208,9 +211,9 @@ export function buildFilingStatement(ctx: FilingContext): string {
   return (
     `What this is: a filing copy of a web page, made by ${ctx.producer.name} ${ctx.producer.version} from a live view ` +
     `of the page in ${ctx.browser}, ${session}. Machine translation: ${translation}. Before printing, webpage2pdf ` +
-    'made lazy images load, expanded hidden slides and closed details, hid fixed bars that sat off-screen or low on ' +
+    'made lazy images load, opened closed details and hidden tab panels, hid fixed bars that sat off-screen or low on ' +
     'the screen (such as cookie or chat bars) and printed other fixed or sticky elements once, in place; page scripts ' +
-    'were paused while printing. A record of how this copy was made, with its SHA-256, is the JSON file saved beside it.'
+    'that react to printing were stopped. A record of how this copy was made, with its SHA-256, is the JSON file saved beside it.'
   );
 }
 
@@ -680,7 +683,7 @@ export function buildFilingRecord(input: {
       browser: input.ctx.browser,
       viewportWidth: layout.viewportWidth,
       scale: Math.round(layout.scale * 10000) / 10000,
-      scriptsPausedForPrint: true,
+      printHandlersStopped: true,
     },
     view: { kind: 'live', session: input.ctx.session },
     translation: input.ctx.translation,
