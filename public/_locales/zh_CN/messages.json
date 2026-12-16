@@ -65,18 +65,6 @@
   "optFolderPlaceholder": {
     "message": "webpage2pdf 或 Work/PDFs"
   },
-  "optCustom": {
-    "message": "自定义路径 (需 Native Host)"
-  },
-  "optCustomInput": {
-    "message": "文件夹绝对路径"
-  },
-  "optCustomPlaceholder": {
-    "message": "D:\\MyPdfs"
-  },
-  "optHostWarn": {
-    "message": "⚠️ 未安装 Native Host - 已自动降级保存至下载。"
-  },
   "optFilename": {
     "message": "文件名格式"
   },
@@ -110,9 +98,6 @@
   "logActiveTab": {
     "message": "无活动标签页"
   },
-  "logSavedNative": {
-    "message": "⚠️ 未安装 Native Host - 已保存到下载文件夹。"
-  },
   "hintPaper": {
     "message": "纸张: $1"
   },
@@ -121,9 +106,6 @@
   },
   "hintAuto": {
     "message": "自动: Downloads/$1"
-  },
-  "hintCustom": {
-    "message": "自定义: $1"
   },
   "contextMenuSave": {
     "message": "保存网页为桌面版 PDF"

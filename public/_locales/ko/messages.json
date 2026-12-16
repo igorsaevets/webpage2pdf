@@ -65,18 +65,6 @@
   "optFolderPlaceholder": {
     "message": "webpage2pdf 또는 Work/PDFs"
   },
-  "optCustom": {
-    "message": "사용자 지정 폴더 (Native Host 필요)"
-  },
-  "optCustomInput": {
-    "message": "폴더 절대 경로"
-  },
-  "optCustomPlaceholder": {
-    "message": "D:\\MyPdfs"
-  },
-  "optHostWarn": {
-    "message": "⚠️ Native Host 미설치 - 다운로드 폴더에 저장됩니다."
-  },
   "optFilename": {
     "message": "파일명 형식"
   },
@@ -110,9 +98,6 @@
   "logActiveTab": {
     "message": "활성화된 탭이 없습니다"
   },
-  "logSavedNative": {
-    "message": "⚠️ Native Host 미설치 - 다운로드 폴더에 저장되었습니다."
-  },
   "hintPaper": {
     "message": "용지: $1"
   },
@@ -121,9 +106,6 @@
   },
   "hintAuto": {
     "message": "자동: Downloads/$1"
-  },
-  "hintCustom": {
-    "message": "사용자 지정: $1"
   },
   "contextMenuSave": {
     "message": "페이지를 데스크톱 PDF로 저장"

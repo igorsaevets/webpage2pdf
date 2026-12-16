@@ -25,8 +25,6 @@
     #status{font-size:12px;color:#22c55e;margin-left:10px;align-self:center;display:none}
     #status.show{display:block}
     code{background:#23232a;padding:1px 5px;border-radius:4px;font-size:11px}
-    .warn{background:#3a2a0a;border:1px solid #6b4a0a;color:#facc15;border-radius:8px;padding:8px 10px;font-size:12px;margin-top:10px;display:none}
-    .warn.show{display:block}
   </style>
 </head>
 <body>
@@ -49,15 +47,6 @@
         <span data-i18n="optFolderInput">Подпапка в Загрузках (необязательно)</span>
         <input id="customDir" type="text" data-i18n-placeholder="optFolderPlaceholder" placeholder="webpage2pdf" />
       </label>
-    </div>
-
-    <label><input type="radio" name="saveMode" value="custom" /> <span data-i18n="optCustom"><b>Кастомный путь</b> — любая папка на диске (требует Native Host)</span></label>
-    <div class="field" id="customField">
-      <label>
-        <span data-i18n="optCustomInput">Абсолютный путь к папке</span>
-        <input id="customPath" type="text" data-i18n-placeholder="optCustomPlaceholder" placeholder="D:\MyPdfs" />
-      </label>
-      <div id="hostWarn" class="warn" data-i18n="optHostWarn">⚠️ Native Host missing — fallback to Downloads.</div>
     </div>
   </div>
 

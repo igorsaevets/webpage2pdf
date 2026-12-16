@@ -1,6 +1,6 @@
 # webpage2pdf — Privacy Policy
 
-**Last updated:** 2026-12-12
+**Last updated:** 2026-12-16
 **Extension:** webpage2pdf — desktop PDF with text layer (Chrome MV3)
 **Contact:** https://github.com/igorsaevets/webpage2pdf (Issues)
 
@@ -14,9 +14,7 @@ Save the currently open webpage as a PDF that looks exactly like the desktop ver
 - **We do not collect, store, or transmit any personal data to any server.** The extension works fully offline after installation.
 - **No analytics, no tracking, no ads, no remote code.**
 - All settings (paper size A4/Letter, save mode, subfolder name) are stored locally via `chrome.storage.sync` and never leave your device.
-- The generated PDF is saved only where you choose:
-  - Default: your Chrome Downloads folder (via `chrome.downloads.download`), or a subfolder inside it if you set one.
-  - Optional (advanced): a custom absolute path via an optional Native Messaging host (`com.webpage2pdf.host`, Python, open-source in `native-host/`). In that mode the PDF base64 is sent over `stdin` to the locally installed host, which writes the file and never uploads it.
+- The generated PDF is saved only on your computer, through Chrome's own downloads (`chrome.downloads.download`): in the folder you pick in the Save As dialog, or in your Downloads folder (or a subfolder inside it, if you set one).
 
 ## Permissions — why each is needed (Minimum Permission)
 - `debugger` — attach to the current tab to emulate desktop viewport (1920px) and call `Page.printToPDF` with background graphics and selectable text.
@@ -26,7 +24,6 @@ Save the currently open webpage as a PDF that looks exactly like the desktop ver
 - `scripting` — detect translated pages (Google Translate / DeepL) to preserve translation; inject helpers for lazy images.
 - `contextMenus` - the right-click item "Save page as PDF (desktop)".
 - `alarms` - one 30-second timer, used only while the optional AI Agent Bridge switch is on (see below); it is cleared when the switch is turned off.
-- `nativeMessaging` — optional; only if you install the separate host to save outside Downloads. Without the host the extension falls back to Downloads and shows a warning.
 
 ## Optional AI Agent Bridge (off by default)
 The popup has a switch, **off by default**. Only when you turn it on, the extension connects to `ws://127.0.0.1:3035-3042` - a port on **your own computer only** - to the open-source `webpage2pdf-mcp` server that you run yourself for your AI assistant (Claude Code, Cursor, Antigravity, Claude Desktop).

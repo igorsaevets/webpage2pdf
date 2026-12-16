@@ -65,18 +65,6 @@
   "optFolderPlaceholder": {
     "message": "webpage2pdf lub Work/PDFs"
   },
-  "optCustom": {
-    "message": "Folder niestandardowy (wymaga Native Host)"
-  },
-  "optCustomInput": {
-    "message": "Ścieżka bezwzględna do folderu"
-  },
-  "optCustomPlaceholder": {
-    "message": "D:\\MyPdfs"
-  },
-  "optHostWarn": {
-    "message": "⚠️ Brak Native Host - zapisano w Pobranych."
-  },
   "optFilename": {
     "message": "Nazwa pliku"
   },
@@ -110,9 +98,6 @@
   "logActiveTab": {
     "message": "Brak aktywnej karty"
   },
-  "logSavedNative": {
-    "message": "⚠️ Brak Native Host - zapisano w folderze Pobrane."
-  },
   "hintPaper": {
     "message": "Papier: $1"
   },
@@ -121,9 +106,6 @@
   },
   "hintAuto": {
     "message": "Auto: Downloads/$1"
-  },
-  "hintCustom": {
-    "message": "Własny: $1"
   },
   "contextMenuSave": {
     "message": "Zapisz stronę jako PDF (komputer)"

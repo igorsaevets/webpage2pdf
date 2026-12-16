@@ -112,7 +112,7 @@ flowchart TD
     F --> G[Await document.fonts.ready & Image Decoding]
     G --> H[Page.printToPDF with Vector Scale Math]
     H --> I[Detach Debugger & Restore Tab DOM State]
-    I --> J[Save PDF via Downloads API or Native Host]
+    I --> J[Save PDF via the Downloads API]
 ```
 
 ### 1. The Scaling Formula
@@ -180,14 +180,13 @@ Open the extension **Options** (right click extension icon → *Options*) to con
 * **US Letter** ($8.5 \times 11"$) — Standard in North America.
 * Margins: $0.4"$ (top, left, right), $0.6"$ (bottom footer).
 
-### 2. Three Flexible Save Modes
+### 2. Two Save Modes
 1. **Mode 1: Ask where to save each time (Default)**
-   * Triggers the native system file dialog. Perfect for filing documents into specific client or project folders.
+   * Triggers the native system file dialog, so you choose the folder for every PDF. Perfect for filing documents into specific client or project folders.
 2. **Mode 2: Auto-save to Downloads (One-click flow)**
    * Silently saves the PDF to your default browser `Downloads/` directory, with an optional customizable subfolder (e.g. `Downloads/WebPDFs/`).
-3. **Mode 3: Custom absolute path via Native Host (Power User)**
-   * Uses Chrome's `nativeMessaging` to communicate with an optional lightweight local Python companion script (`native-host/host.py`).
-   * Bypasses the Chrome browser sandbox and saves directly to any absolute path (e.g., `D:\Research\Archive\` or a local network drive).
+
+Version 0.7.0 removed a third mode, "custom absolute path via a native host": it needed a separate Python helper and a manual registry entry, and it never worked in a released build. A setting that still names it saves to Downloads, which is where those saves always went.
 
 ### 3. Clean Filename Format
 Files are automatically named using sanitized domain, path, and ISO date:
@@ -229,7 +228,6 @@ Give **Claude Code, Claude Desktop, Antigravity, Cursor, Codex, and Gemini CLI**
 | **`storage`** | Stores user preferences (paper format, chosen save mode, subfolder name) locally via `chrome.storage.sync`. |
 | **`scripting`** | Required to run the DOM pre-warming helpers (lazy images and CSS background-image caches) before capturing. |
 | **`alarms`** | *(Opt-in Agent Bridge)* Wakes the background worker every 30s while AI Agent Bridge is enabled so it reconnects if you start your MCP client after opening Chrome. Carries zero Chrome install/upgrade warning. |
-| **`nativeMessaging`** | *(Optional)* Used exclusively if you choose Save Mode 3 to send the PDF bytes to the optional local Python host. |
 
 ---
 

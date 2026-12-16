@@ -65,18 +65,6 @@
   "optFolderPlaceholder": {
     "message": "webpage2pdf หรือ Work/PDFs"
   },
-  "optCustom": {
-    "message": "โฟลเดอร์ที่กำหนดเอง (ต้องใช้ Native Host)"
-  },
-  "optCustomInput": {
-    "message": "เส้นทางโฟลเดอร์แบบสัมบูรณ์"
-  },
-  "optCustomPlaceholder": {
-    "message": "D:\\MyPdfs"
-  },
-  "optHostWarn": {
-    "message": "⚠️ ไม่ได้ติดตั้ง Native Host - บันทึกลงในดาวน์โหลดแทน"
-  },
   "optFilename": {
     "message": "ชื่อไฟล์"
   },
@@ -110,9 +98,6 @@
   "logActiveTab": {
     "message": "ไม่มีแท็บที่ใช้งานอยู่"
   },
-  "logSavedNative": {
-    "message": "⚠️ ไม่ได้ติดตั้ง Native Host - บันทึกในดาวน์โหลดแล้ว"
-  },
   "hintPaper": {
     "message": "กระดาษ: $1"
   },
@@ -121,9 +106,6 @@
   },
   "hintAuto": {
     "message": "อัตโนมัติ: Downloads/$1"
-  },
-  "hintCustom": {
-    "message": "กำหนดเอง: $1"
   },
   "contextMenuSave": {
     "message": "บันทึกหน้านี้เป็น PDF (เดสก์ท็อป)"

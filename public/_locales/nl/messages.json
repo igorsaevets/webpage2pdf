@@ -65,18 +65,6 @@
   "optFolderPlaceholder": {
     "message": "webpage2pdf of Work/PDFs"
   },
-  "optCustom": {
-    "message": "Aangepaste map (vereist Native Host)"
-  },
-  "optCustomInput": {
-    "message": "Absoluut mappad"
-  },
-  "optCustomPlaceholder": {
-    "message": "D:\\MyPdfs"
-  },
-  "optHostWarn": {
-    "message": "⚠️ Native Host ontbreekt - opgeslagen in Downloads."
-  },
   "optFilename": {
     "message": "Bestandsnaam"
   },
@@ -110,9 +98,6 @@
   "logActiveTab": {
     "message": "Geen actief tabblad"
   },
-  "logSavedNative": {
-    "message": "⚠️ Native Host ontbreekt - opgeslagen in Downloads."
-  },
   "hintPaper": {
     "message": "Papier: $1"
   },
@@ -121,9 +106,6 @@
   },
   "hintAuto": {
     "message": "Auto: Downloads/$1"
-  },
-  "hintCustom": {
-    "message": "Aangepast: $1"
   },
   "contextMenuSave": {
     "message": "Pagina opslaan als PDF (desktop)"

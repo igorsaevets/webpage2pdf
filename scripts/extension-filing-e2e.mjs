@@ -7,10 +7,12 @@
 //
 // In a fresh profile under --out it:
 //  1. installs the unpacked extension over CDP (Chrome 137+ ignores --load-extension; loading over a pipe needs
-//     --enable-unsafe-extension-debugging);
+//     --enable-unsafe-extension-debugging), and checks the build: no nativeMessaging permission, and no call in the
+//     service worker that does not work there (URL.createObjectURL) or belongs to the removed native host (HARD-1);
 //  2. turns the filing copy on in the options page, picks the stamp position (top, then bottom) and saves to Downloads;
 //  3. clicks "Save" in the real popup on local test pages (a live page, a hostile page, a page whose PDF is over
-//     2 MB) and waits for the PDF and its .record.json in the download folder;
+//     2 MB) and waits for the PDF and its .record.json in the download folder; then stores the removed "custom"
+//     save mode, as an older version left it, and checks that the options page shows Downloads and the save goes there;
 //  4. checks that the live page runs its scripts again and looks as it did before the print;
 //  5. Agent Bridge: starts the MCP server paired with the extension's key on a free port and asks it for filing
 //     copies of --real-url ('url' mode, top and bottom) and of the live page ('active_tab' mode);
@@ -416,6 +418,19 @@ function pdfTextHas(pdfPath, needles) {
   return r.stdout.trim();
 }
 
+// ---- 1: the build -------------------------------------------------------------------------------------------------
+// HARD-1: the native host save mode is gone (A-01), and the service worker makes no call that does not exist there:
+// URL.createObjectURL is not available in a service worker, so a branch built on it can only fail (A-02).
+await check('build: no nativeMessaging, no native host or blob URL call in the service worker', () => {
+  const perms = [...(manifest.permissions ?? []), ...(manifest.optional_permissions ?? [])];
+  if (perms.includes('nativeMessaging')) throw new Error(`the manifest asks for nativeMessaging: ${JSON.stringify(perms)}`);
+  const swFile = manifest.background?.service_worker ?? 'background.js';
+  const sw = readFileSync(path.join(EXT, swFile), 'utf8');
+  const calls = ['sendNativeMessage', 'createObjectURL'].filter((s) => sw.includes(s));
+  if (calls.length) throw new Error(`${swFile} still calls ${calls.join(', ')}`);
+  return `permissions ${JSON.stringify(perms)}; ${swFile} calls neither sendNativeMessage nor createObjectURL`;
+});
+
 // ---- 1-4: options page and popup ---------------------------------------------------------------------------------
 if (ONLY === 'all' || ONLY === 'popup') {
   await check('options: filing copy on, stamp at the top', () => setOptions('top'));
@@ -507,6 +522,31 @@ if (ONLY === 'all' || ONLY === 'popup') {
     return `${r.pdf} (${r.size} bytes, ${r.pages} pages)`;
   });
   await big.close();
+  // A-01: an older version could store saveMode "custom" (an absolute path through a native host). That mode is
+  // removed; such a setting must read as Downloads in the options page and save there, with no native host warning.
+  await check('stored "custom" save mode (removed): options show Downloads, the popup saves there', async () => {
+    const opt = await extPage('options.html');
+    let radios;
+    try {
+      await opt.evaluate(() => chrome.storage.sync.set({ saveMode: 'custom', customPath: 'C:\\webpage2pdf-e2e-nowhere' }));
+      await opt.reload({ waitUntil: 'load' });
+      await sleep(500);
+      radios = await opt.$$eval('input[name="saveMode"]', (els) => els.map((e) => `${e.value}${e.checked ? '*' : ''}`).join(','));
+    } finally {
+      await opt.close();
+    }
+    if (radios !== 'ask,downloads*') throw new Error(`the options page shows save modes ${radios}, expected ask,downloads* (Downloads picked)`);
+    const log = await popupSave(hostile);
+    if (!log.includes('✓') || /native host/i.test(log)) throw new Error(`popup log: ${log}`);
+    const r = assertPair(await takeDownloads(), 'bottom', 'Margin boxes important');
+    return `options ${radios}; ${r.pdf} (${r.size} bytes) in Downloads, no native host warning`;
+  });
+  const reset = await extPage('options.html');
+  await reset.evaluate(async () => {
+    await chrome.storage.sync.set({ saveMode: 'downloads' });
+    await chrome.storage.sync.remove('customPath');
+  });
+  await reset.close();
   await hostile.close();
   await live.close();
 }

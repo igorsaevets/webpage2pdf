@@ -65,18 +65,6 @@
   "optFolderPlaceholder": {
     "message": "webpage2pdf oder Work/PDFs"
   },
-  "optCustom": {
-    "message": "Benutzerdefinierter Ordner (Native Host)"
-  },
-  "optCustomInput": {
-    "message": "Absoluter Ordnerpfad"
-  },
-  "optCustomPlaceholder": {
-    "message": "D:\\MyPdfs"
-  },
-  "optHostWarn": {
-    "message": "⚠️ Native Host fehlt - Speichern in Downloads."
-  },
   "optFilename": {
     "message": "Dateiname"
   },
@@ -110,9 +98,6 @@
   "logActiveTab": {
     "message": "Kein aktiver Tab"
   },
-  "logSavedNative": {
-    "message": "⚠️ Native Host fehlt - in Downloads gespeichert."
-  },
   "hintPaper": {
     "message": "Papier: $1"
   },
@@ -121,9 +106,6 @@
   },
   "hintAuto": {
     "message": "Auto: Downloads/$1"
-  },
-  "hintCustom": {
-    "message": "Eigener: $1"
   },
   "contextMenuSave": {
     "message": "Seite als PDF speichern (Desktop)"

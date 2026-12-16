@@ -246,12 +246,7 @@ btn.addEventListener('click', async () => {
     showLog(`Tab ${tab.id} - ${(tab.url || '').slice(0, 70)} …`);
     const res: any = await chrome.runtime.sendMessage({ type: 'GENERATE_PDF', tabId: tab.id, url: tab.url });
     if (!res?.ok) throw new Error(res?.error ?? 'unknown error');
-    const extra =
-      res.warning === 'native_host_missing'
-        ? '\n' + (chrome.i18n.getMessage('logSavedNative') || '⚠️ Native Host not installed - saved to Downloads.')
-        : '';
-    const via = res.via === 'native' ? ' (native host)' : '';
-    showLog(`✓ Saved: ${res.filename}${via} (${res.paper ?? 'a4'}) - download #${res.downloadId}${extra}`);
+    showLog(`✓ Saved: ${res.filename} (${res.paper ?? 'a4'}) - download #${res.downloadId}`);
     btn.textContent = chrome.i18n.getMessage('statusSaved') || 'Saved ✓';
     void refreshHint();
   } catch (e: any) {
@@ -271,16 +266,14 @@ function showLog(s: string) {
 }
 
 async function refreshHint() {
-  const v: any = await chrome.storage.sync.get({ paper: 'a4', saveMode: 'ask', customDir: '', customPath: '' });
+  const v: any = await chrome.storage.sync.get({ paper: 'a4', saveMode: 'ask', customDir: '' });
   let sm = v.saveMode;
-  if (sm === 'auto') sm = 'downloads';
+  // 'auto' is the old name of 'downloads'; 'custom' was removed in 0.7.0 (A-01) and saves to Downloads.
+  if (sm === 'auto' || sm === 'custom') sm = 'downloads';
   let desc = '';
 
   if (sm === 'ask') desc = chrome.i18n.getMessage('hintAsk') || 'Ask where to save';
-  else if (sm === 'downloads')
-    desc = (chrome.i18n.getMessage('hintAuto') || 'Auto: Downloads/$1').replace('$1', v.customDir ? `${v.customDir}/` : '');
-  else if (sm === 'custom')
-    desc = (chrome.i18n.getMessage('hintCustom') || 'Custom: $1').replace('$1', v.customPath ? v.customPath : '⚙️');
+  else desc = (chrome.i18n.getMessage('hintAuto') || 'Auto: Downloads/$1').replace('$1', v.customDir ? `${v.customDir}/` : '');
 
   const paperStr = (chrome.i18n.getMessage('hintPaper') || 'Paper: $1').replace('$1', v.paper === 'letter' ? 'Letter' : 'A4');
 

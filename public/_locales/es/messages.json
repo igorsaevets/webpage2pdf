@@ -65,18 +65,6 @@
   "optFolderPlaceholder": {
     "message": "webpage2pdf o Work/PDFs"
   },
-  "optCustom": {
-    "message": "Carpeta personalizada (requiere Native Host)"
-  },
-  "optCustomInput": {
-    "message": "Ruta absoluta de carpeta"
-  },
-  "optCustomPlaceholder": {
-    "message": "D:\\MyPdfs"
-  },
-  "optHostWarn": {
-    "message": "⚠️ Native Host no instalado - guardando en Descargas."
-  },
   "optFilename": {
     "message": "Nombre de archivo"
   },
@@ -110,9 +98,6 @@
   "logActiveTab": {
     "message": "Sin pestaña activa"
   },
-  "logSavedNative": {
-    "message": "⚠️ Native Host no instalado - guardado en Descargas."
-  },
   "hintPaper": {
     "message": "Papel: $1"
   },
@@ -121,9 +106,6 @@
   },
   "hintAuto": {
     "message": "Auto: Downloads/$1"
-  },
-  "hintCustom": {
-    "message": "Pers.: $1"
   },
   "contextMenuSave": {
     "message": "Guardar página como PDF (escritorio)"

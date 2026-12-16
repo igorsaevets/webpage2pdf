@@ -450,21 +450,22 @@ export default defineBackground(() => {
 
   // ── Types & Settings ──────────────────────────────────────────────
   type Paper = 'a4' | 'letter';
-  type SaveMode = 'ask' | 'downloads' | 'custom';
-  interface Settings { paper: Paper; saveMode: SaveMode; customDir: string; customPath: string; filingCopy: boolean; filingStampPosition: FilingStampPosition; }
-  const DEFAULTS: Settings = { paper: 'a4', saveMode: 'ask', customDir: '', customPath: '', filingCopy: false, filingStampPosition: 'top' };
+  type SaveMode = 'ask' | 'downloads';
+  interface Settings { paper: Paper; saveMode: SaveMode; customDir: string; filingCopy: boolean; filingStampPosition: FilingStampPosition; }
+  const DEFAULTS: Settings = { paper: 'a4', saveMode: 'ask', customDir: '', filingCopy: false, filingStampPosition: 'top' };
 
   async function getSettings(): Promise<Settings> {
     try {
-      const raw: any = await chrome.storage.sync.get({ paper: 'a4', saveMode: 'ask', customDir: '', customPath: '', filingCopy: false, filingStampPosition: 'top', saveModeOld: undefined });
+      const raw: any = await chrome.storage.sync.get({ paper: 'a4', saveMode: 'ask', customDir: '', filingCopy: false, filingStampPosition: 'top', saveModeOld: undefined });
       let sm: string = raw.saveMode ?? (raw.saveModeOld === 'auto' ? 'downloads' : 'ask');
-      if (sm === 'auto') sm = 'downloads';
+      // 'auto' is the old name of 'downloads'. 'custom' (an absolute path through a native host, removed in 0.7.0,
+      // A-01) never worked: it always fell back to Downloads, so it stays there.
+      if (sm === 'auto' || sm === 'custom') sm = 'downloads';
       const paper = raw.paper === 'letter' ? 'letter' : 'a4';
-      const saveMode: SaveMode = sm === 'custom' ? 'custom' : sm === 'downloads' ? 'downloads' : 'ask';
+      const saveMode: SaveMode = sm === 'downloads' ? 'downloads' : 'ask';
       const customDir = typeof raw.customDir === 'string' ? raw.customDir.trim() : '';
-      const customPath = typeof raw.customPath === 'string' ? raw.customPath.trim() : '';
       const filingStampPosition: FilingStampPosition = raw.filingStampPosition === 'bottom' ? 'bottom' : 'top';
-      return { paper, saveMode, customDir, customPath, filingCopy: raw.filingCopy === true, filingStampPosition };
+      return { paper, saveMode, customDir, filingCopy: raw.filingCopy === true, filingStampPosition };
     } catch { return DEFAULTS; }
   }
 
@@ -490,30 +491,16 @@ export default defineBackground(() => {
     return file;
   }
 
-  function isAbsolutePath(p: string): boolean {
-    return /^[a-zA-Z]:[\\/]/.test(p) || p.startsWith('\\\\') || p.startsWith('/');
-  }
-
   // ── Download helpers ──────────────────────────────────────────────
-  async function downloadViaDataUrlOrBlob(base64: string, filename: string, saveAs: boolean, mime = 'application/pdf'): Promise<number> {
-    const dataUrl = `data:${mime};base64,${base64}`;
+  // A data: URL is the only way: a service worker cannot make a Blob URL, so the Blob fallback that stood here could
+  // only fail (A-02). The data: URL carries any realistic PDF: measured in Chrome 159 (HARD-1),
+  // chrome.downloads saved data: URLs byte-exact up to 300 MiB (419 million base64 characters).
+  async function downloadViaDataUrl(base64: string, filename: string, saveAs: boolean, mime = 'application/pdf'): Promise<number> {
     try {
-      const id = await downloadsDownload({ url: dataUrl, filename, saveAs });
-      return id;
+      return await downloadsDownload({ url: `data:${mime};base64,${base64}`, filename, saveAs });
     } catch (e) {
-      console.warn('[webpage2pdf] dataUrl download failed, trying blob fallback', e);
+      throw new Error(`Chrome did not start the download of ${filename}: ${e instanceof Error ? e.message : String(e)}`);
     }
-    try {
-      const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
-      const blob = new Blob([bytes], { type: mime });
-      const blobUrl = URL.createObjectURL(blob);
-      try {
-        const id = await downloadsDownload({ url: blobUrl, filename, saveAs });
-        return id;
-      } finally {
-        setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
-      }
-    } catch (e) { throw e; }
   }
 
   function downloadsDownload(opts: chrome.downloads.DownloadOptions): Promise<number> {
@@ -526,20 +513,6 @@ export default defineBackground(() => {
           else resolve(downloadId);
         });
       } catch (e) { reject(e); }
-    });
-  }
-
-  async function trySaveViaNativeHost(absoluteDir: string, filenameOnly: string, base64: string): Promise<boolean> {
-    const hostName = 'com.webpage2pdf.host';
-    return new Promise((resolve) => {
-      try {
-        chrome.runtime.sendNativeMessage(hostName, { action: 'save', dir: absoluteDir, filename: filenameOnly, data: base64 }, (response: any) => {
-          const err = chrome.runtime.lastError;
-          if (err) { console.warn('[webpage2pdf] native host not available:', err.message); resolve(false); return; }
-          if (response && response.ok) { console.log('[webpage2pdf] saved via native host:', response.path); resolve(true); }
-          else { console.warn('[webpage2pdf] native host error:', response); resolve(false); }
-        });
-      } catch (e) { console.warn('[webpage2pdf] sendNativeMessage threw', e); resolve(false); }
     });
   }
 
@@ -1039,28 +1012,6 @@ export default defineBackground(() => {
       };
 
       // ── Save ──
-      const filenameOnly = buildFilename(sourceUrl, { ...settings, customDir: settings.saveMode === 'downloads' ? settings.customDir : '' }, nameStamp);
-
-      if (settings.saveMode === 'custom' && settings.customPath) {
-        const abs = settings.customPath.trim();
-        if (isAbsolutePath(abs)) {
-          const ok = await trySaveViaNativeHost(abs, filenameOnly, base64);
-          if (ok) {
-            if (filing && !(await trySaveViaNativeHost(abs, filingRecordNameFor(filenameOnly), recordBase64(filenameOnly)))) {
-              throw new Error('The filing copy was saved, but its record could not be written beside it');
-            }
-            return { filename: abs.replace(/[\\/]+$/, '') + '\\' + filenameOnly, downloadId: -1, paper: settings.paper, via: 'native', verification };
-          } else {
-            console.warn('[webpage2pdf] native host unavailable, falling back to Downloads');
-            const fallback = await downloadViaDataUrlOrBlob(base64, filenameOnly, false);
-            if (filing) await downloadViaDataUrlOrBlob(recordBase64(filenameOnly), filingRecordNameFor(filenameOnly), false, 'application/json');
-            return { filename: filenameOnly + ' (fallback: native host not installed)', downloadId: fallback, paper: settings.paper, warning: 'native_host_missing', verification };
-          }
-        } else {
-          throw new Error('Custom path must be absolute (e.g. D:\\MyPdfs)');
-        }
-      }
-
       const saveAs = settings.saveMode === 'ask';
       const fname = buildFilename(sourceUrl, settings, nameStamp);
       console.log('[webpage2pdf] downloading', {
@@ -1074,11 +1025,11 @@ export default defineBackground(() => {
         pages: verification.pageCount,
         saveMode: settings.saveMode,
       });
-      const downloadId = await downloadViaDataUrlOrBlob(base64, fname, saveAs);
+      const downloadId = await downloadViaDataUrl(base64, fname, saveAs);
       console.log('[webpage2pdf] download started id', downloadId, fname);
       if (filing) {
         // Same save mode as the PDF: with "ask", the dialog opens in the folder just chosen for the PDF.
-        await downloadViaDataUrlOrBlob(recordBase64(fname), filingRecordNameFor(fname), saveAs, 'application/json');
+        await downloadViaDataUrl(recordBase64(fname), filingRecordNameFor(fname), saveAs, 'application/json');
       }
       return { filename: fname, downloadId, paper: settings.paper, saveMode: settings.saveMode, verification };
     } catch (e) {

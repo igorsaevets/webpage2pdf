@@ -36,10 +36,6 @@ LOCALES = {
         'optDownloads': 'Auto-save to Downloads (Subfolder)',
         'optFolderInput': 'Subfolder in Downloads (optional)',
         'optFolderPlaceholder': 'webpage2pdf or Work/PDFs',
-        'optCustom': 'Custom folder (requires Native Host)',
-        'optCustomInput': 'Absolute folder path',
-        'optCustomPlaceholder': 'D:\\MyPdfs',
-        'optHostWarn': '⚠️ Native Host missing - fallback to Downloads.',
         'optFilename': 'Filename',
         'optFilenameHint': '<domain>-<date>.pdf - forbidden characters sanitized.',
         'btnSave': 'Save',
@@ -51,11 +47,9 @@ LOCALES = {
         'statusError': 'Error - retry',
         'logAttaching': 'Attaching debugger, forcing desktop 1920px, rendering PDF…',
         'logActiveTab': 'No active tab',
-        'logSavedNative': '⚠️ Native Host not installed - saved to Downloads.',
         'hintPaper': 'Paper: $1',
         'hintAsk': 'Ask where to save',
         'hintAuto': 'Auto: Downloads/$1',
-        'hintCustom': 'Custom: $1'
     },
     # 2. English (UK)
     'en_GB': {
@@ -81,10 +75,6 @@ LOCALES = {
         'optDownloads': 'Auto-save to Downloads (Subfolder)',
         'optFolderInput': 'Subfolder in Downloads (optional)',
         'optFolderPlaceholder': 'webpage2pdf or Work/PDFs',
-        'optCustom': 'Custom folder (requires Native Host)',
-        'optCustomInput': 'Absolute folder path',
-        'optCustomPlaceholder': 'D:\\MyPdfs',
-        'optHostWarn': '⚠️ Native Host missing - fallback to Downloads.',
         'optFilename': 'Filename',
         'optFilenameHint': '<domain>-<date>.pdf - forbidden characters sanitized.',
         'btnSave': 'Save',
@@ -96,11 +86,9 @@ LOCALES = {
         'statusError': 'Error - retry',
         'logAttaching': 'Attaching debugger, forcing desktop 1920px, rendering PDF…',
         'logActiveTab': 'No active tab',
-        'logSavedNative': '⚠️ Native Host not installed - saved to Downloads.',
         'hintPaper': 'Paper: $1',
         'hintAsk': 'Ask where to save',
         'hintAuto': 'Auto: Downloads/$1',
-        'hintCustom': 'Custom: $1'
     },
     # 3. English (US)
     'en_US': {
@@ -126,10 +114,6 @@ LOCALES = {
         'optDownloads': 'Auto-save to Downloads (Subfolder)',
         'optFolderInput': 'Subfolder in Downloads (optional)',
         'optFolderPlaceholder': 'webpage2pdf or Work/PDFs',
-        'optCustom': 'Custom folder (requires Native Host)',
-        'optCustomInput': 'Absolute folder path',
-        'optCustomPlaceholder': 'D:\\MyPdfs',
-        'optHostWarn': '⚠️ Native Host missing - fallback to Downloads.',
         'optFilename': 'Filename',
         'optFilenameHint': '<domain>-<date>.pdf - forbidden characters sanitized.',
         'btnSave': 'Save',
@@ -141,11 +125,9 @@ LOCALES = {
         'statusError': 'Error - retry',
         'logAttaching': 'Attaching debugger, forcing desktop 1920px, rendering PDF…',
         'logActiveTab': 'No active tab',
-        'logSavedNative': '⚠️ Native Host not installed - saved to Downloads.',
         'hintPaper': 'Paper: $1',
         'hintAsk': 'Ask where to save',
         'hintAuto': 'Auto: Downloads/$1',
-        'hintCustom': 'Custom: $1'
     },
     # 4. Russian
     'ru': {
@@ -171,10 +153,6 @@ LOCALES = {
         'optDownloads': 'Авто в Загрузки (Подпапка)',
         'optFolderInput': 'Подпапка в Загрузках (необязательно)',
         'optFolderPlaceholder': 'webpage2pdf или Work/PDFs',
-        'optCustom': 'Кастомный путь (требует Native Host)',
-        'optCustomInput': 'Абсолютный путь к папке',
-        'optCustomPlaceholder': 'D:\\MyPdfs',
-        'optHostWarn': '⚠️ Native Host не установлен - сохранено в Загрузки.',
         'optFilename': 'Имя файла',
         'optFilenameHint': '<домен>-<дата>.pdf - запрещенные символы экранируются.',
         'btnSave': 'Сохранить',
@@ -186,11 +164,9 @@ LOCALES = {
         'statusError': 'Ошибка - повторить',
         'logAttaching': 'Подключение дебаггера, эмуляция 1920px, рендер PDF…',
         'logActiveTab': 'Нет активной вкладки',
-        'logSavedNative': '⚠️ Native Host не установлен - сохранено в Загрузки.',
         'hintPaper': 'Бумага: $1',
         'hintAsk': 'Спрашивать куда сохранять',
         'hintAuto': 'Авто: Downloads/$1',
-        'hintCustom': 'Кастом: $1'
     },
     # 5. Chinese Simplified (zh_CN)
     'zh_CN': {
@@ -216,10 +192,6 @@ LOCALES = {
         'optDownloads': '自动保存到下载目录 (子文件夹)',
         'optFolderInput': '下载子文件夹 (可选)',
         'optFolderPlaceholder': 'webpage2pdf 或 Work/PDFs',
-        'optCustom': '自定义路径 (需 Native Host)',
-        'optCustomInput': '文件夹绝对路径',
-        'optCustomPlaceholder': 'D:\\MyPdfs',
-        'optHostWarn': '⚠️ 未安装 Native Host - 已自动降级保存至下载。',
         'optFilename': '文件名格式',
         'optFilenameHint': '<域名>-<日期>.pdf - 特殊字符自动清洗。',
         'btnSave': '保存设置',
@@ -231,11 +203,9 @@ LOCALES = {
         'statusError': '错误 - 重试',
         'logAttaching': '附加调试器，强制 1920px 桌面布局，渲染 PDF…',
         'logActiveTab': '无活动标签页',
-        'logSavedNative': '⚠️ 未安装 Native Host - 已保存到下载文件夹。',
         'hintPaper': '纸张: $1',
         'hintAsk': '询问保存位置',
         'hintAuto': '自动: Downloads/$1',
-        'hintCustom': '自定义: $1'
     },
     # 6. Chinese Traditional (zh_TW)
     'zh_TW': {
@@ -261,10 +231,6 @@ LOCALES = {
         'optDownloads': '自動儲存到下載目錄 (子資料夾)',
         'optFolderInput': '下載子資料夾 (可選)',
         'optFolderPlaceholder': 'webpage2pdf 或 Work/PDFs',
-        'optCustom': '自訂路徑 (需 Native Host)',
-        'optCustomInput': '資料夾絕對路徑',
-        'optCustomPlaceholder': 'D:\\MyPdfs',
-        'optHostWarn': '⚠️ 未安裝 Native Host - 已自動降級儲存至下載。',
         'optFilename': '檔案名稱格式',
         'optFilenameHint': '<網域>-<日期>.pdf - 特殊字元自動清洗。',
         'btnSave': '儲存設定',
@@ -276,11 +242,9 @@ LOCALES = {
         'statusError': '錯誤 - 重試',
         'logAttaching': '連接偵錯器，強制 1920px 桌面佈局，算繪 PDF…',
         'logActiveTab': '無活動分頁',
-        'logSavedNative': '⚠️ 未安裝 Native Host - 已儲存到下載資料夾。',
         'hintPaper': '紙張: $1',
         'hintAsk': '詢問儲存位置',
         'hintAuto': '自動: Downloads/$1',
-        'hintCustom': '自訂: $1'
     },
     # 7. Spanish (es)
     'es': {
@@ -306,10 +270,6 @@ LOCALES = {
         'optDownloads': 'Guardar en Descargas (Subcarpeta)',
         'optFolderInput': 'Subcarpeta en Descargas (opcional)',
         'optFolderPlaceholder': 'webpage2pdf o Work/PDFs',
-        'optCustom': 'Carpeta personalizada (requiere Native Host)',
-        'optCustomInput': 'Ruta absoluta de carpeta',
-        'optCustomPlaceholder': 'D:\\MyPdfs',
-        'optHostWarn': '⚠️ Native Host no instalado - guardando en Descargas.',
         'optFilename': 'Nombre de archivo',
         'optFilenameHint': '<dominio>-<fecha>.pdf - caracteres no permitidos reemplazados.',
         'btnSave': 'Guardar',
@@ -321,11 +281,9 @@ LOCALES = {
         'statusError': 'Error - reintentar',
         'logAttaching': 'Adjuntando depurador, forzando escritorio de 1920px, renderizando PDF…',
         'logActiveTab': 'Sin pestaña activa',
-        'logSavedNative': '⚠️ Native Host no instalado - guardado en Descargas.',
         'hintPaper': 'Papel: $1',
         'hintAsk': 'Preguntar dónde guardar',
         'hintAuto': 'Auto: Downloads/$1',
-        'hintCustom': 'Pers.: $1'
     },
     # 8. Spanish Latin America (es_419)
     'es_419': {
@@ -351,10 +309,6 @@ LOCALES = {
         'optDownloads': 'Guardar en Descargas (Subcarpeta)',
         'optFolderInput': 'Subcarpeta en Descargas (opcional)',
         'optFolderPlaceholder': 'webpage2pdf o Work/PDFs',
-        'optCustom': 'Carpeta personalizada (requiere Native Host)',
-        'optCustomInput': 'Ruta absoluta de carpeta',
-        'optCustomPlaceholder': 'D:\\MyPdfs',
-        'optHostWarn': '⚠️ Native Host no instalado - guardando en Descargas.',
         'optFilename': 'Nombre de archivo',
         'optFilenameHint': '<dominio>-<fecha>.pdf - caracteres especiales limpiados.',
         'btnSave': 'Guardar',
@@ -366,11 +320,9 @@ LOCALES = {
         'statusError': 'Error - reintentar',
         'logAttaching': 'Adjuntando depurador, forzando escritorio de 1920px, renderizando PDF…',
         'logActiveTab': 'Sin pestaña activa',
-        'logSavedNative': '⚠️ Native Host no instalado - guardado en Descargas.',
         'hintPaper': 'Papel: $1',
         'hintAsk': 'Preguntar dónde guardar',
         'hintAuto': 'Auto: Downloads/$1',
-        'hintCustom': 'Pers.: $1'
     },
     # 9. German (de)
     'de': {
@@ -396,10 +348,6 @@ LOCALES = {
         'optDownloads': 'Automatisch in Downloads (Unterordner)',
         'optFolderInput': 'Unterordner in Downloads (optional)',
         'optFolderPlaceholder': 'webpage2pdf oder Work/PDFs',
-        'optCustom': 'Benutzerdefinierter Ordner (Native Host)',
-        'optCustomInput': 'Absoluter Ordnerpfad',
-        'optCustomPlaceholder': 'D:\\MyPdfs',
-        'optHostWarn': '⚠️ Native Host fehlt - Speichern in Downloads.',
         'optFilename': 'Dateiname',
         'optFilenameHint': '<domain>-<datum>.pdf - Sonderzeichen bereinigt.',
         'btnSave': 'Speichern',
@@ -411,11 +359,9 @@ LOCALES = {
         'statusError': 'Fehler - Wiederholen',
         'logAttaching': 'Debugger aktiv, erzwinge 1920px Desktop, erstelle PDF…',
         'logActiveTab': 'Kein aktiver Tab',
-        'logSavedNative': '⚠️ Native Host fehlt - in Downloads gespeichert.',
         'hintPaper': 'Papier: $1',
         'hintAsk': 'Nach Ort fragen',
         'hintAuto': 'Auto: Downloads/$1',
-        'hintCustom': 'Eigener: $1'
     },
     # 10. French (fr)
     'fr': {
@@ -441,10 +387,6 @@ LOCALES = {
         'optDownloads': 'Enregistrement auto dans Téléchargements',
         'optFolderInput': 'Sous-dossier de Téléchargements (facultatif)',
         'optFolderPlaceholder': 'webpage2pdf ou Work/PDFs',
-        'optCustom': 'Dossier personnalisé (nécessite Native Host)',
-        'optCustomInput': 'Chemin absolu du dossier',
-        'optCustomPlaceholder': 'D:\\MyPdfs',
-        'optHostWarn': '⚠️ Native Host manquant - sauvegardé dans Téléchargements.',
         'optFilename': 'Nom de fichier',
         'optFilenameHint': '<domaine>-<date>.pdf - caractères interdits nettoyés.',
         'btnSave': 'Enregistrer',
@@ -456,11 +398,9 @@ LOCALES = {
         'statusError': 'Erreur - réessayer',
         'logAttaching': 'Débogueur actif, 1920px forcé, création du PDF…',
         'logActiveTab': 'Aucun onglet actif',
-        'logSavedNative': '⚠️ Native Host absent - enregistré dans Téléchargements.',
         'hintPaper': 'Papier : $1',
         'hintAsk': 'Demander l’emplacement',
         'hintAuto': 'Auto : Downloads/$1',
-        'hintCustom': 'Perso : $1'
     },
     # 11. Japanese (ja)
     'ja': {
@@ -486,10 +426,6 @@ LOCALES = {
         'optDownloads': 'ダウンロードフォルダに自動保存 (サブフォルダ)',
         'optFolderInput': 'ダウンロード内のサブフォルダ (任意)',
         'optFolderPlaceholder': 'webpage2pdf または Work/PDFs',
-        'optCustom': '任意のフォルダ (Native Hostが必要)',
-        'optCustomInput': '絶対パス',
-        'optCustomPlaceholder': 'D:\\MyPdfs',
-        'optHostWarn': '⚠️ Native Host未導入 - ダウンロードに保存されます。',
         'optFilename': 'ファイル名',
         'optFilenameHint': '<ドメイン>-<日付>.pdf - 禁止文字は自動置換されます。',
         'btnSave': '保存',
@@ -501,11 +437,9 @@ LOCALES = {
         'statusError': 'エラー - 再試行',
         'logAttaching': 'デバッガ接続、1920px適用、PDF生成中…',
         'logActiveTab': 'アクティブなタブが見つかりません',
-        'logSavedNative': '⚠️ Native Host未検出 - ダウンロードに保存しました。',
         'hintPaper': '用紙: $1',
         'hintAsk': '保存先を確認',
         'hintAuto': '自動: Downloads/$1',
-        'hintCustom': '任意: $1'
     },
     # 12. Portuguese Brazil (pt_BR)
     'pt_BR': {
@@ -531,10 +465,6 @@ LOCALES = {
         'optDownloads': 'Salvar em Downloads (Subpasta)',
         'optFolderInput': 'Subpasta em Downloads (opcional)',
         'optFolderPlaceholder': 'webpage2pdf ou Work/PDFs',
-        'optCustom': 'Pasta personalizada (requer Native Host)',
-        'optCustomInput': 'Caminho absoluto da pasta',
-        'optCustomPlaceholder': 'D:\\MyPdfs',
-        'optHostWarn': '⚠️ Native Host ausente - salvando em Downloads.',
         'optFilename': 'Nome do Arquivo',
         'optFilenameHint': '<domínio>-<data>.pdf - caracteres inválidos limpos.',
         'btnSave': 'Salvar',
@@ -546,11 +476,9 @@ LOCALES = {
         'statusError': 'Erro - tentar de novo',
         'logAttaching': 'Depurador ativo, forçando 1920px, renderizando PDF…',
         'logActiveTab': 'Nenhuma guia ativa',
-        'logSavedNative': '⚠️ Native Host ausente - salvo em Downloads.',
         'hintPaper': 'Papel: $1',
         'hintAsk': 'Perguntar onde salvar',
         'hintAuto': 'Auto: Downloads/$1',
-        'hintCustom': 'Personalizado: $1'
     },
     # 13. Portuguese Portugal (pt_PT)
     'pt_PT': {
@@ -576,10 +504,6 @@ LOCALES = {
         'optDownloads': 'Guardar em Transferências (Subpasta)',
         'optFolderInput': 'Subpasta em Transferências (opcional)',
         'optFolderPlaceholder': 'webpage2pdf ou Work/PDFs',
-        'optCustom': 'Pasta personalizada (requer Native Host)',
-        'optCustomInput': 'Caminho absoluto da pasta',
-        'optCustomPlaceholder': 'D:\\MyPdfs',
-        'optHostWarn': '⚠️ Native Host ausente - a guardar em Transferências.',
         'optFilename': 'Nome do Ficheiro',
         'optFilenameHint': '<domínio>-<data>.pdf - caracteres inválidos limpos.',
         'btnSave': 'Guardar',
@@ -591,11 +515,9 @@ LOCALES = {
         'statusError': 'Erro - tentar de novo',
         'logAttaching': 'Depurador ativo, a forçar 1920px, a gerar PDF…',
         'logActiveTab': 'Nenhum separador ativo',
-        'logSavedNative': '⚠️ Native Host ausente - guardado em Transferências.',
         'hintPaper': 'Papel: $1',
         'hintAsk': 'Perguntar onde guardar',
         'hintAuto': 'Auto: Transferências/$1',
-        'hintCustom': 'Personalizado: $1'
     },
     # 14. Italian (it)
     'it': {
@@ -621,10 +543,6 @@ LOCALES = {
         'optDownloads': 'Salva automaticamente in Download',
         'optFolderInput': 'Sottocartella in Download (opzionale)',
         'optFolderPlaceholder': 'webpage2pdf o Work/PDFs',
-        'optCustom': 'Cartella personalizzata (richiede Native Host)',
-        'optCustomInput': 'Percorso assoluto cartella',
-        'optCustomPlaceholder': 'D:\\MyPdfs',
-        'optHostWarn': '⚠️ Native Host mancante - salvataggio in Download.',
         'optFilename': 'Nome file',
         'optFilenameHint': '<dominio>-<data>.pdf - caratteri non validi rimossi.',
         'btnSave': 'Salva',
@@ -636,11 +554,9 @@ LOCALES = {
         'statusError': 'Errore - riprova',
         'logAttaching': 'Debugger attivo, forzatura 1920px, creazione PDF…',
         'logActiveTab': 'Nessuna scheda attiva',
-        'logSavedNative': '⚠️ Native Host non installato - salvato in Download.',
         'hintPaper': 'Carta: $1',
         'hintAsk': 'Chiedi dove salvare',
         'hintAuto': 'Auto: Downloads/$1',
-        'hintCustom': 'Pers.: $1'
     },
     # 15. Korean (ko)
     'ko': {
@@ -666,10 +582,6 @@ LOCALES = {
         'optDownloads': '다운로드 폴더에 자동 저장 (하위 폴더)',
         'optFolderInput': '다운로드 내 하위 폴더 (선택 사항)',
         'optFolderPlaceholder': 'webpage2pdf 또는 Work/PDFs',
-        'optCustom': '사용자 지정 폴더 (Native Host 필요)',
-        'optCustomInput': '폴더 절대 경로',
-        'optCustomPlaceholder': 'D:\\MyPdfs',
-        'optHostWarn': '⚠️ Native Host 미설치 - 다운로드 폴더에 저장됩니다.',
         'optFilename': '파일명 형식',
         'optFilenameHint': '<도메인>-<날짜>.pdf - 특수문자는 자동 정제됩니다.',
         'btnSave': '저장',
@@ -681,11 +593,9 @@ LOCALES = {
         'statusError': '오류 - 다시 시도',
         'logAttaching': '디버거 연결, 1920px 데스크톱 강제 적용, PDF 렌더링…',
         'logActiveTab': '활성화된 탭이 없습니다',
-        'logSavedNative': '⚠️ Native Host 미설치 - 다운로드 폴더에 저장되었습니다.',
         'hintPaper': '용지: $1',
         'hintAsk': '저장 위치 묻기',
         'hintAuto': '자동: Downloads/$1',
-        'hintCustom': '사용자 지정: $1'
     },
     # 16. Turkish (tr)
     'tr': {
@@ -711,10 +621,6 @@ LOCALES = {
         'optDownloads': 'İndirilenlere otomatik kaydet (Alt klasör)',
         'optFolderInput': 'İndirilenler alt klasörü (isteğe bağlı)',
         'optFolderPlaceholder': 'webpage2pdf veya Work/PDFs',
-        'optCustom': 'Özel klasör (Native Host gerektirir)',
-        'optCustomInput': 'Klasörün mutlak yolu',
-        'optCustomPlaceholder': 'D:\\MyPdfs',
-        'optHostWarn': '⚠️ Native Host yüklü değil - İndirilenlere kaydediliyor.',
         'optFilename': 'Dosya Adı',
         'optFilenameHint': '<alan-adi>-<tarih>.pdf - geçersiz karakterler temizlenir.',
         'btnSave': 'Kaydet',
@@ -726,11 +632,9 @@ LOCALES = {
         'statusError': 'Hata - tekrar dene',
         'logAttaching': 'Hata ayıklayıcı bağlandı, 1920px zorlandı, PDF oluşturuluyor…',
         'logActiveTab': 'Etkin sekme yok',
-        'logSavedNative': '⚠️ Native Host yok - İndirilenlere kaydedildi.',
         'hintPaper': 'Kağıt: $1',
         'hintAsk': 'Nereye kaydedileceğini sor',
         'hintAuto': 'Oto: Downloads/$1',
-        'hintCustom': 'Özel: $1'
     },
     # 17. Polish (pl)
     'pl': {
@@ -756,10 +660,6 @@ LOCALES = {
         'optDownloads': 'Automatycznie do Pobranych (Podfolder)',
         'optFolderInput': 'Podfolder w Pobranych (opcjonalnie)',
         'optFolderPlaceholder': 'webpage2pdf lub Work/PDFs',
-        'optCustom': 'Folder niestandardowy (wymaga Native Host)',
-        'optCustomInput': 'Ścieżka bezwzględna do folderu',
-        'optCustomPlaceholder': 'D:\\MyPdfs',
-        'optHostWarn': '⚠️ Brak Native Host - zapisano w Pobranych.',
         'optFilename': 'Nazwa pliku',
         'optFilenameHint': '<domena>-<data>.pdf - niedozwolone znaki oczyszczone.',
         'btnSave': 'Zapisz',
@@ -771,11 +671,9 @@ LOCALES = {
         'statusError': 'Błąd - ponów',
         'logAttaching': 'Podłączanie debugera, wymuszanie 1920px, renderowanie PDF…',
         'logActiveTab': 'Brak aktywnej karty',
-        'logSavedNative': '⚠️ Brak Native Host - zapisano w folderze Pobrane.',
         'hintPaper': 'Papier: $1',
         'hintAsk': 'Pytaj o miejsce',
         'hintAuto': 'Auto: Downloads/$1',
-        'hintCustom': 'Własny: $1'
     },
     # 18. Dutch (nl)
     'nl': {
@@ -801,10 +699,6 @@ LOCALES = {
         'optDownloads': 'Automatisch opslaan in Downloads',
         'optFolderInput': 'Submap in Downloads (optioneel)',
         'optFolderPlaceholder': 'webpage2pdf of Work/PDFs',
-        'optCustom': 'Aangepaste map (vereist Native Host)',
-        'optCustomInput': 'Absoluut mappad',
-        'optCustomPlaceholder': 'D:\\MyPdfs',
-        'optHostWarn': '⚠️ Native Host ontbreekt - opgeslagen in Downloads.',
         'optFilename': 'Bestandsnaam',
         'optFilenameHint': '<domein>-<datum>.pdf - ongeldige tekens opgeschoond.',
         'btnSave': 'Opslaan',
@@ -816,11 +710,9 @@ LOCALES = {
         'statusError': 'Fout - opnieuw proberen',
         'logAttaching': 'Debugger gekoppeld, 1920px afgedwongen, PDF renderen…',
         'logActiveTab': 'Geen actief tabblad',
-        'logSavedNative': '⚠️ Native Host ontbreekt - opgeslagen in Downloads.',
         'hintPaper': 'Papier: $1',
         'hintAsk': 'Vragen waar opslaan',
         'hintAuto': 'Auto: Downloads/$1',
-        'hintCustom': 'Aangepast: $1'
     },
     # 19. Arabic (ar)
     'ar': {
@@ -846,10 +738,6 @@ LOCALES = {
         'optDownloads': 'حفظ تلقائي في التنزيلات (مجلد فرعي)',
         'optFolderInput': 'مجلد فرعي في التنزيلات (اختياري)',
         'optFolderPlaceholder': 'webpage2pdf أو Work/PDFs',
-        'optCustom': 'مجلد مخصص (يتطلب Native Host)',
-        'optCustomInput': 'المسار الكامل للمجلد',
-        'optCustomPlaceholder': 'D:\\MyPdfs',
-        'optHostWarn': '⚠️ Native Host غير مثبت - تم الحفظ في التنزيلات.',
         'optFilename': 'اسم الملف',
         'optFilenameHint': '<النطاق>-<التاريخ>.pdf - يتم تنظيف الرموز المحظورة.',
         'btnSave': 'حفظ',
@@ -861,11 +749,9 @@ LOCALES = {
         'statusError': 'خطأ - أعد المحاولة',
         'logAttaching': 'ربط المصحح، فرض دقة 1920 بكسل، تصيير PDF…',
         'logActiveTab': 'لا توجد علامة تبويب نشطة',
-        'logSavedNative': '⚠️ Native Host غير مثبت - تم الحفظ في التنزيلات.',
         'hintPaper': 'الورق: $1',
         'hintAsk': 'السؤال عن مكان الحفظ',
         'hintAuto': 'تلقائي: Downloads/$1',
-        'hintCustom': 'مخصص: $1'
     },
     # 20. Hindi (hi)
     'hi': {
@@ -891,10 +777,6 @@ LOCALES = {
         'optDownloads': 'डाउनलोड में स्वतः सहेजें (सबफ़ोल्डर)',
         'optFolderInput': 'डाउनलोड में सबफ़ोल्डर (वैकल्पिक)',
         'optFolderPlaceholder': 'webpage2pdf या Work/PDFs',
-        'optCustom': 'कस्टम फ़ोल्डर (मूल होस्ट आवश्यक)',
-        'optCustomInput': 'फ़ोल्डर का पूर्ण पथ',
-        'optCustomPlaceholder': 'D:\\MyPdfs',
-        'optHostWarn': '⚠️ नेटिव होस्ट स्थापित नहीं है - डाउनलोड में सहेजा गया।',
         'optFilename': 'फ़ाइल का नाम',
         'optFilenameHint': '<डोमेन>-<तारीख>.pdf - वर्जित वर्ण साफ़ किए गए।',
         'btnSave': 'सहेजें',
@@ -906,11 +788,9 @@ LOCALES = {
         'statusError': 'त्रुटि - पुनः प्रयास करें',
         'logAttaching': 'डिबगर संलग्न कर रहा है, डेस्कटॉप 1920px लागू कर रहा है, PDF रेंडर कर रहा है…',
         'logActiveTab': 'कोई सक्रिय टैब नहीं',
-        'logSavedNative': '⚠️ नेटिव होस्ट स्थापित नहीं है - डाउनलोड में सहेजा गया।',
         'hintPaper': 'कागज: $1',
         'hintAsk': 'पूछें कि कहाँ सहेजना है',
         'hintAuto': 'स्वतः: Downloads/$1',
-        'hintCustom': 'कस्टम: $1'
     },
     # 21. Indonesian (id)
     'id': {
@@ -936,10 +816,6 @@ LOCALES = {
         'optDownloads': 'Simpan otomatis ke Unduhan (Subfolder)',
         'optFolderInput': 'Subfolder di Unduhan (opsional)',
         'optFolderPlaceholder': 'webpage2pdf atau Work/PDFs',
-        'optCustom': 'Folder kustom (memerlukan Native Host)',
-        'optCustomInput': 'Jalur folder absolut',
-        'optCustomPlaceholder': 'D:\\MyPdfs',
-        'optHostWarn': '⚠️ Native Host belum terpasang - disimpan ke Unduhan.',
         'optFilename': 'Nama Berkas',
         'optFilenameHint': '<domain>-<tanggal>.pdf - karakter terlarang dibersihkan.',
         'btnSave': 'Simpan',
@@ -951,11 +827,9 @@ LOCALES = {
         'statusError': 'Kesalahan - coba lagi',
         'logAttaching': 'Menghubungkan debugger, menerapkan 1920px, merender PDF…',
         'logActiveTab': 'Tidak ada tab aktif',
-        'logSavedNative': '⚠️ Native Host tidak terpasang - disimpan ke Unduhan.',
         'hintPaper': 'Kertas: $1',
         'hintAsk': 'Tanya lokasi simpan',
         'hintAuto': 'Otomatis: Downloads/$1',
-        'hintCustom': 'Kustom: $1'
     },
     # 22. Vietnamese (vi)
     'vi': {
@@ -981,10 +855,6 @@ LOCALES = {
         'optDownloads': 'Tự động lưu vào Tải xuống (Thư mục con)',
         'optFolderInput': 'Thư mục con trong Tải xuống (tùy chọn)',
         'optFolderPlaceholder': 'webpage2pdf hoặc Work/PDFs',
-        'optCustom': 'Thư mục tùy chỉnh (cần Native Host)',
-        'optCustomInput': 'Đường dẫn thư mục tuyệt đối',
-        'optCustomPlaceholder': 'D:\\MyPdfs',
-        'optHostWarn': '⚠️ Chưa cài Native Host - chuyển sang lưu vào Tải xuống.',
         'optFilename': 'Tên tệp',
         'optFilenameHint': '<tên-miền>-<ngày>.pdf - ký tự cấm được xử lý sạch.',
         'btnSave': 'Lưu',
@@ -996,11 +866,9 @@ LOCALES = {
         'statusError': 'Lỗi - thử lại',
         'logAttaching': 'Gắn trình gỡ lỗi, áp dụng 1920px, đang kết xuất PDF…',
         'logActiveTab': 'Không có thẻ nào đang hoạt động',
-        'logSavedNative': '⚠️ Chưa cài Native Host - đã lưu vào Tải xuống.',
         'hintPaper': 'Khổ giấy: $1',
         'hintAsk': 'Hỏi nơi lưu',
         'hintAuto': 'Tự động: Downloads/$1',
-        'hintCustom': 'Tùy chỉnh: $1'
     },
     # 23. Ukrainian (uk)
     'uk': {
@@ -1026,10 +894,6 @@ LOCALES = {
         'optDownloads': 'Автоматично в Завантаження (Підпапка)',
         'optFolderInput': 'Підпапка в Завантаженнях (необов’язково)',
         'optFolderPlaceholder': 'webpage2pdf або Work/PDFs',
-        'optCustom': 'Власна папка (потребує Native Host)',
-        'optCustomInput': 'Абсолютний шлях до папки',
-        'optCustomPlaceholder': 'D:\\MyPdfs',
-        'optHostWarn': '⚠️ Native Host не встановлено - збережено в Завантаження.',
         'optFilename': 'Ім’я файлу',
         'optFilenameHint': '<домен>-<дата>.pdf - заборонені символи очищуються.',
         'btnSave': 'Зберегти',
@@ -1041,11 +905,9 @@ LOCALES = {
         'statusError': 'Помилка - повторити',
         'logAttaching': 'Підключення дебагера, емуляція 1920px, рендер PDF…',
         'logActiveTab': 'Немає активної вкладки',
-        'logSavedNative': '⚠️ Native Host не встановлено - збережено в Завантаження.',
         'hintPaper': 'Папір: $1',
         'hintAsk': 'Запитувати куди зберігати',
         'hintAuto': 'Авто: Downloads/$1',
-        'hintCustom': 'Власна: $1'
     },
     # 24. Thai (th)
     'th': {
@@ -1071,10 +933,6 @@ LOCALES = {
         'optDownloads': 'บันทึกลงในโฟลเดอร์ดาวน์โหลดอัตโนมัติ',
         'optFolderInput': 'โฟลเดอร์ย่อยในดาวน์โหลด (ไม่บังคับ)',
         'optFolderPlaceholder': 'webpage2pdf หรือ Work/PDFs',
-        'optCustom': 'โฟลเดอร์ที่กำหนดเอง (ต้องใช้ Native Host)',
-        'optCustomInput': 'เส้นทางโฟลเดอร์แบบสัมบูรณ์',
-        'optCustomPlaceholder': 'D:\\MyPdfs',
-        'optHostWarn': '⚠️ ไม่ได้ติดตั้ง Native Host - บันทึกลงในดาวน์โหลดแทน',
         'optFilename': 'ชื่อไฟล์',
         'optFilenameHint': '<โดเมน>-<วันที่>.pdf - ล้างอักขระต้องห้ามโดยอัตโนมัติ',
         'btnSave': 'บันทึก',
@@ -1086,11 +944,9 @@ LOCALES = {
         'statusError': 'ข้อผิดพลาด - ลองใหม่',
         'logAttaching': 'กำลังเชื่อมต่อดีบักเกอร์ บังคับ 1920px กำลังเรนเดอร์ PDF…',
         'logActiveTab': 'ไม่มีแท็บที่ใช้งานอยู่',
-        'logSavedNative': '⚠️ ไม่ได้ติดตั้ง Native Host - บันทึกในดาวน์โหลดแล้ว',
         'hintPaper': 'กระดาษ: $1',
         'hintAsk': 'ถามตำแหน่งบันทึก',
         'hintAuto': 'อัตโนมัติ: Downloads/$1',
-        'hintCustom': 'กำหนดเอง: $1'
     },
     # 25. Bengali (bn)
     'bn': {
@@ -1116,10 +972,6 @@ LOCALES = {
         'optDownloads': 'ডাউনলোডে স্বয়ংক্রিয় সংরক্ষণ (সাবফোল্ডার)',
         'optFolderInput': 'ডাউনলোড সাবফোল্ডার (ঐচ্ছিক)',
         'optFolderPlaceholder': 'webpage2pdf অথবা Work/PDFs',
-        'optCustom': 'কাস্টম ফোল্ডার (Native Host প্রয়োজন)',
-        'optCustomInput': 'ফোল্ডারের সম্পূর্ণ পথ',
-        'optCustomPlaceholder': 'D:\\MyPdfs',
-        'optHostWarn': '⚠️ Native Host নেই - ডাউনলোডে সংরক্ষণ করা হচ্ছে।',
         'optFilename': 'ফাইলের নাম',
         'optFilenameHint': '<ডোমেন>-<তারিখ>.pdf - অবৈধ অক্ষর সরানো হয়েছে।',
         'btnSave': 'সংরক্ষণ করুন',
@@ -1131,11 +983,9 @@ LOCALES = {
         'statusError': 'ত্রুটি - আবার চেষ্টা করুন',
         'logAttaching': 'ডিবাগার সংযুক্ত হচ্ছে, ১৯২০ পিক্সেল প্রয়োগ হচ্ছে, PDF রেন্ডার হচ্ছে…',
         'logActiveTab': 'কোন সক্রিয় ট্যাব নেই',
-        'logSavedNative': '⚠️ Native Host নেই - ডাউনলোডে সংরক্ষিত হয়েছে।',
         'hintPaper': 'কাগজ: $1',
         'hintAsk': 'স্থান জিজ্ঞাসা করুন',
         'hintAuto': 'স্বয়ংক্রিয়: Downloads/$1',
-        'hintCustom': 'কাস্টম: $1'
     },
     # 26. Persian (fa)
     'fa': {
@@ -1161,10 +1011,6 @@ LOCALES = {
         'optDownloads': 'ذخیره خودکار در دانلودها (پوشه فرعی)',
         'optFolderInput': 'پوشه فرعی در دانلودها (اختیاری)',
         'optFolderPlaceholder': 'webpage2pdf یا Work/PDFs',
-        'optCustom': 'پوشه سفارشی (نیازمند Native Host)',
-        'optCustomInput': 'مسیر کامل پوشه',
-        'optCustomPlaceholder': 'D:\\MyPdfs',
-        'optHostWarn': '⚠️ میزبان بومی نصب نیست - ذخیره در دانلودها انجام شد.',
         'optFilename': 'نام فایل',
         'optFilenameHint': '<دامنه>-<تاریخ>.pdf - نویسه‌های غیرمجاز پاکسازی می‌شوند.',
         'btnSave': 'ذخیره',
@@ -1176,11 +1022,9 @@ LOCALES = {
         'statusError': 'خطا - تلاش مجدد',
         'logAttaching': 'اتصال به خطایاب، اجبار رزولوشن ۱۹۲۰، تولید PDF…',
         'logActiveTab': 'هیچ برگه فعالی وجود ندارد',
-        'logSavedNative': '⚠️ میزبان بومی نصب نیست - در دانلودها ذخیره شد.',
         'hintPaper': 'کاغذ: $1',
         'hintAsk': 'پرسش مکان ذخیره',
         'hintAuto': 'خودکار: Downloads/$1',
-        'hintCustom': 'سفارشی: $1'
     }
 }
 

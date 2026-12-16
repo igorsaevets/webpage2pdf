@@ -65,18 +65,6 @@
   "optFolderPlaceholder": {
     "message": "webpage2pdf یا Work/PDFs"
   },
-  "optCustom": {
-    "message": "پوشه سفارشی (نیازمند Native Host)"
-  },
-  "optCustomInput": {
-    "message": "مسیر کامل پوشه"
-  },
-  "optCustomPlaceholder": {
-    "message": "D:\\MyPdfs"
-  },
-  "optHostWarn": {
-    "message": "⚠️ میزبان بومی نصب نیست - ذخیره در دانلودها انجام شد."
-  },
   "optFilename": {
     "message": "نام فایل"
   },
@@ -110,9 +98,6 @@
   "logActiveTab": {
     "message": "هیچ برگه فعالی وجود ندارد"
   },
-  "logSavedNative": {
-    "message": "⚠️ میزبان بومی نصب نیست - در دانلودها ذخیره شد."
-  },
   "hintPaper": {
     "message": "کاغذ: $1"
   },
@@ -121,9 +106,6 @@
   },
   "hintAuto": {
     "message": "خودکار: Downloads/$1"
-  },
-  "hintCustom": {
-    "message": "سفارشی: $1"
   },
   "contextMenuSave": {
     "message": "ذخیره صفحه به عنوان PDF (دسکتاپ)"

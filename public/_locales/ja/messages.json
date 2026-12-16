@@ -65,18 +65,6 @@
   "optFolderPlaceholder": {
     "message": "webpage2pdf または Work/PDFs"
   },
-  "optCustom": {
-    "message": "任意のフォルダ (Native Hostが必要)"
-  },
-  "optCustomInput": {
-    "message": "絶対パス"
-  },
-  "optCustomPlaceholder": {
-    "message": "D:\\MyPdfs"
-  },
-  "optHostWarn": {
-    "message": "⚠️ Native Host未導入 - ダウンロードに保存されます。"
-  },
   "optFilename": {
     "message": "ファイル名"
   },
@@ -110,9 +98,6 @@
   "logActiveTab": {
     "message": "アクティブなタブが見つかりません"
   },
-  "logSavedNative": {
-    "message": "⚠️ Native Host未検出 - ダウンロードに保存しました。"
-  },
   "hintPaper": {
     "message": "用紙: $1"
   },
@@ -121,9 +106,6 @@
   },
   "hintAuto": {
     "message": "自動: Downloads/$1"
-  },
-  "hintCustom": {
-    "message": "任意: $1"
   },
   "contextMenuSave": {
     "message": "ページをデスクトップ版PDFとして保存"

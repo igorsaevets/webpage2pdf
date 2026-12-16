@@ -65,18 +65,6 @@
   "optFolderPlaceholder": {
     "message": "webpage2pdf or Work/PDFs"
   },
-  "optCustom": {
-    "message": "Custom folder (requires Native Host)"
-  },
-  "optCustomInput": {
-    "message": "Absolute folder path"
-  },
-  "optCustomPlaceholder": {
-    "message": "D:\\MyPdfs"
-  },
-  "optHostWarn": {
-    "message": "⚠️ Native Host missing - fallback to Downloads."
-  },
   "optFilename": {
     "message": "Filename"
   },
@@ -110,9 +98,6 @@
   "logActiveTab": {
     "message": "No active tab"
   },
-  "logSavedNative": {
-    "message": "⚠️ Native Host not installed - saved to Downloads."
-  },
   "hintPaper": {
     "message": "Paper: $1"
   },
@@ -121,9 +106,6 @@
   },
   "hintAuto": {
     "message": "Auto: Downloads/$1"
-  },
-  "hintCustom": {
-    "message": "Custom: $1"
   },
   "contextMenuSave": {
     "message": "⚡ PDF ಆಗಿ ಉಳಿಸಿ (ಡೆಸ್ಕ್‌ಟಾಪ್)"

@@ -19,7 +19,7 @@ Chrome's print path renders at ~740px (Letter 8.5in minus margins), so sites col
 
 **Features:**
 - A4 or US Letter, correct scale math `(paperWidth-0.8)*96/1920`, margins 0.4in, footer 0.6in.
-- 3 save modes: Ask where to save / Auto to Downloads (optional subfolder) / Custom absolute path (optional Native Host).
+- 2 save modes: Ask where to save / Auto to Downloads (optional subfolder).
 - Filename: `host-path + YYYY-MM-DD` (e.g. `krokitclub.com-2026-09-01.pdf`).
 - 100% local — no uploads, no analytics, no remote code.
 
@@ -42,7 +42,7 @@ Save the currently open webpage as a PDF that looks exactly like the desktop ver
 
 ## Screenshots to capture (1280×800, 5 max)
 1. Popup — “Save as PDF (desktop)” button + paper/mode hint
-2. Options — A4/Letter + 3 save modes
+2. Options - A4/Letter + 2 save modes
 3. Before/After: naive print (740px collapsed) vs plugin PDF (desktop, side-by-side)
 4. PDF opened in viewer — text selectable (highlight)
 5. Footer URL wrapping on long URL (biznespark.by example)
@@ -58,9 +58,8 @@ Save the currently open webpage as a PDF that looks exactly like the desktop ver
 - `scripting`: Required to detect translated pages and to inject helpers that convert lazy images and background images to loadable form before printing.
 - `alarms`: Used for one timer only: while the user keeps the opt-in AI Agent Bridge switch on, the alarm wakes the service worker every 30 seconds to retry the connection to the user's own local webpage2pdf-mcp server (ws://127.0.0.1:3035-3042). A plain timer dies when Chrome suspends the service worker, so a server started after the browser would never be reached. The alarm is cleared when the switch is turned off, carries no data and contacts no remote host.
 - `contextMenus`: Adds the right-click item "Save page as PDF (desktop)".
-- `nativeMessaging`: Optional, only for custom absolute-path saves; without the host the extension gracefully falls back to Downloads.
 
 ## Notes for reviewer (Test instructions tab)
 - Load any page (e.g. https://krokitclub.com/), click the extension icon → Save as PDF → file appears in Downloads or Save As dialog.
 - Check: PDF text is selectable, layout matches desktop viewport, footer shows URL, paper respects Options.
-- No remote code, no external requests during save. Native host is optional and open-source in native-host/.
+- No remote code, no external requests during save.
