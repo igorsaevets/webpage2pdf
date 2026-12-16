@@ -87,7 +87,16 @@
     "message": "Filing copy"
   },
   "optFilingCopy": {
-    "message": "<b>Make filing copies</b> - every page shows the web address, the capture time and 'page N of M' where the page cannot cover them; the bottom margin stays empty for the exhibit label; page 1 says what the PDF is."
+    "message": "<b>Make filing copies</b> - every page shows the web address, the capture time and 'page N of M' where the page cannot cover them; a strip at the bottom edge stays empty for the exhibit label; page 1 says what the PDF is."
+  },
+  "optFilingStampTitle": {
+    "message": "Where the web address, capture time and page number go:"
+  },
+  "optFilingStampTop": {
+    "message": "<b>Top of every page</b>"
+  },
+  "optFilingStampBottom": {
+    "message": "<b>Bottom, right under the page</b> - the strip at the very bottom stays empty for the exhibit label either way"
   },
   "optFilingCopyHint": {
     "message": "A record with the PDF's SHA-256 is saved beside it: &lt;name&gt;.record.json. Keep the two files together."

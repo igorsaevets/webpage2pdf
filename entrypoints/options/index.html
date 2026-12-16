@@ -64,6 +64,11 @@
   <div class="card">
     <h2 data-i18n="optFilingTitle">Копия для суда</h2>
     <label><input type="checkbox" id="filingCopy" /> <span data-i18n="optFilingCopy"><b>Делать копии для суда</b> - на каждой странице адрес, время снимка и 'page N of M' там, где страница не может их закрыть; нижнее поле остается пустым для наклейки экспоната; первая страница говорит, что это за PDF.</span></label>
+    <div id="filingStampField" class="field">
+      <p class="hint" data-i18n="optFilingStampTitle">Где ставить адрес, время снимка и номер страницы:</p>
+      <label><input type="radio" name="filingStampPosition" value="top" /> <span data-i18n="optFilingStampTop"><b>Вверху каждой страницы</b></span></label>
+      <label><input type="radio" name="filingStampPosition" value="bottom" /> <span data-i18n="optFilingStampBottom"><b>Внизу, сразу под страницей</b> - самый нижний край всё равно остаётся пустым под наклейку экспоната</span></label>
+    </div>
     <p class="hint" data-i18n="optFilingCopyHint">Рядом с PDF сохраняется запись с его SHA-256: &lt;имя&gt;.record.json. Храните оба файла вместе.</p>
   </div>
 

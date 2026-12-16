@@ -3,12 +3,14 @@
  *
  * Chrome prints the page onto a content-sized paper with ZERO margins, so a page's own @page margin boxes have no
  * margin area to print in. Here every page is then grown to the full paper, its drawing is shifted into the content
- * rectangle and clipped to it, and the stamp is drawn in the top band, after and outside the page's drawing:
+ * rectangle and clipped to it, and the stamp is drawn in its band, after and outside the page's drawing:
  *   line 1  "Web address: <url>"
  *   line 2  "<capture time> · page i of n"
  *   page 1  a statement of what this PDF is.
- * The bottom band stays empty for the exhibit label. A structural self-check re-reads the result and refuses it
- * unless every page carries exactly the expected stamp and nothing of the page outside the content rectangle.
+ * The stamp band is the top of the paper (stampPosition 'top', the default) or the band right under the content
+ * ('bottom'). Either way the strip at the bottom edge stays empty for the exhibit label. A structural self-check
+ * re-reads the result and refuses it unless every page carries exactly the expected stamp in its band and nothing
+ * of the page outside the content rectangle.
  *
  * The page's own text layer still comes only from Page.printToPDF; the stamp text is added here with pdf-lib.
  */
@@ -54,12 +56,15 @@ export const FILING_RECORD_FORMAT = 'webpage2pdf-filing-record/1';
 const PT_PER_IN = 72;
 const PT_PER_MM = 72 / 25.4;
 const SIDE_PT = 0.4 * PT_PER_IN;
-const BOTTOM_PT = 16 * PT_PER_MM;
-const MIN_TOP_PT = 18 * PT_PER_MM;
-const TOP_PAD_PT = 4 * PT_PER_MM;
+/** The strip at the bottom edge that stays empty for the exhibit label, wherever the stamp is. */
+const FREE_BOTTOM_PT = 16 * PT_PER_MM;
+/** The margin above the content when the stamp is at the bottom: the same as the side margins. */
+const TOP_MARGIN_PT = SIDE_PT;
+const MIN_STAMP_PT = 18 * PT_PER_MM;
+const STAMP_PAD_PT = 4 * PT_PER_MM;
 const FONT_SIZE_PT = 7;
 const LEADING_PT = FONT_SIZE_PT * 1.25;
-const MAX_TOP_SHARE = 0.4;
+const MAX_STAMP_SHARE = 0.4;
 const WIDEST_PAGE_LABEL = 'page 9999 of 9999';
 const EPS = 0.05;
 
@@ -80,14 +85,21 @@ export interface FilingStampText {
   statement: string;
 }
 
+/** Where the stamp goes: 'top' of the paper (the default) or 'bottom', right under the page's content. */
+export type FilingStampPosition = 'top' | 'bottom';
+
 export interface FilingLayout {
   paper: PaperFormat;
   landscape: boolean;
   widthPt: number;
   heightPt: number;
   sidePt: number;
+  /** The margins above and below the content rectangle. The stamp band is inside one of them (filingStampBand). */
   topPt: number;
   bottomPt: number;
+  stampPosition: FilingStampPosition;
+  /** The empty strip at the bottom edge, inside bottomPt: room for the exhibit label. */
+  freeBottomPt: number;
   contentWidthPt: number;
   contentHeightPt: number;
   fontSizePt: number;
@@ -125,7 +137,10 @@ export interface FilingRecord {
     paper: PaperFormat;
     landscape: boolean;
     pageSizePt: [number, number];
+    /** The margins around the content rectangle. */
     bandsPt: { top: number; bottom: number; side: number };
+    /** The strip at the bottom edge that holds nothing (room for the exhibit label). */
+    freeBottomPt: number;
   };
   printer: {
     name: string;
@@ -138,7 +153,7 @@ export interface FilingRecord {
   view: { kind: 'live'; session: FilingSession };
   translation: { detected: boolean; how: string };
   preparation: string[];
-  stamp: { readLine: string; statement: string; addressLines: string[]; statementLines: string[] };
+  stamp: { position: FilingStampPosition; readLine: string; statement: string; addressLines: string[]; statementLines: string[] };
   check: { structural: 'ok'; pages: number };
 }
 
@@ -258,7 +273,12 @@ export function computeFilingLayout(input: {
   landscape: boolean;
   viewportWidth: number;
   text: FilingStampText;
+  stampPosition?: FilingStampPosition;
 }): FilingLayout {
+  const stampPosition = input.stampPosition ?? 'top';
+  if (stampPosition !== 'top' && stampPosition !== 'bottom') {
+    throw new Error(`Unknown filing copy stamp position ${JSON.stringify(stampPosition)}: use "top" or "bottom".`);
+  }
   const paper: PaperFormat = input.paper === 'letter' ? 'letter' : 'a4';
   const landscape = Boolean(input.landscape);
   const viewportWidth = Math.min(3840, Math.max(1024, Math.round(input.viewportWidth || 1920)));
@@ -270,12 +290,16 @@ export function computeFilingLayout(input: {
     wrapChars(stampSafeText(`Web address: ${input.text.url}`), maxW).length +
     wrapWords(stampSafeText(`${input.text.readLine} · ${WIDEST_PAGE_LABEL}`), maxW).length +
     wrapWords(stampSafeText(input.text.statement), maxW).length;
-  const topPt = Math.max(MIN_TOP_PT, 2 * TOP_PAD_PT + lines * LEADING_PT);
-  if (topPt > MAX_TOP_SHARE * heightPt) {
+  const stampPt = Math.max(MIN_STAMP_PT, 2 * STAMP_PAD_PT + lines * LEADING_PT);
+  if (stampPt > MAX_STAMP_SHARE * heightPt) {
     throw new Error(
-      `The web address is too long for a filing copy stamp: the stamp would take ${Math.round((100 * topPt) / heightPt)}% of the page height (limit ${MAX_TOP_SHARE * 100}%).`,
+      `The web address is too long for a filing copy stamp: the stamp would take ${Math.round((100 * stampPt) / heightPt)}% of the page height (limit ${MAX_STAMP_SHARE * 100}%).`,
     );
   }
+  // top:    [stamp][content][free strip]
+  // bottom: [margin][content][stamp][free strip] - the free strip stays at the bottom edge either way
+  const topPt = stampPosition === 'top' ? stampPt : TOP_MARGIN_PT;
+  const bottomPt = stampPosition === 'top' ? FREE_BOTTOM_PT : FREE_BOTTOM_PT + stampPt;
   const scale = Math.min(2, Math.max(0.1, ((widthIn - 0.8) * 96) / viewportWidth));
   return {
     paper,
@@ -284,14 +308,23 @@ export function computeFilingLayout(input: {
     heightPt,
     sidePt: SIDE_PT,
     topPt,
-    bottomPt: BOTTOM_PT,
+    bottomPt,
+    stampPosition,
+    freeBottomPt: FREE_BOTTOM_PT,
     contentWidthPt: widthPt - 2 * SIDE_PT,
-    contentHeightPt: heightPt - topPt - BOTTOM_PT,
+    contentHeightPt: heightPt - topPt - bottomPt,
     fontSizePt: FONT_SIZE_PT,
     leadingPt: LEADING_PT,
     viewportWidth,
     scale,
   };
+}
+
+/** The stamp band [y0, y1] in PDF points, measured from the bottom edge of the paper. */
+export function filingStampBand(
+  layout: Pick<FilingLayout, 'stampPosition' | 'heightPt' | 'topPt' | 'bottomPt' | 'freeBottomPt'>,
+): [number, number] {
+  return layout.stampPosition === 'bottom' ? [layout.freeBottomPt, layout.bottomPt] : [layout.heightPt - layout.topPt, layout.heightPt];
 }
 
 /** Page.printToPDF parameters for a filing copy: the content rectangle as the paper, no margins, no templates. */
@@ -429,7 +462,7 @@ function stampOperators(fontName: PDFName, gsName: PDFName, lines: string[], lay
     setTextRise(0),
     setTextRenderingMode(TextRenderingMode.Fill),
   ];
-  let y = layout.heightPt - TOP_PAD_PT - layout.fontSizePt;
+  let y = filingStampBand(layout)[1] - STAMP_PAD_PT - layout.fontSizePt;
   for (const line of lines) {
     ops.push(setTextMatrix(1, 0, 0, 1, layout.sidePt, y), showText(encode(line)));
     y -= layout.leadingPt;
@@ -440,7 +473,7 @@ function stampOperators(fontName: PDFName, gsName: PDFName, lines: string[], lay
 
 /**
  * Turn Chrome's content-sized print into the filing copy: grow every page to the full paper, move and clip the
- * page's drawing into the content rectangle, and draw the stamp in the top band.
+ * page's drawing into the content rectangle, and draw the stamp in its band.
  */
 export async function stampFilingCopy(pdf: Uint8Array | string, layout: FilingLayout, text: FilingStampText): Promise<{ bytes: Uint8Array; pageCount: number }> {
   const doc = await PDFDocument.load(pdf, { updateMetadata: false });
@@ -507,7 +540,7 @@ const near = (a: number, b: number): boolean => Math.abs(a - b) <= EPS;
 
 /**
  * The runtime self-check: re-read the filing copy and refuse it unless, on every page, the paper is the full paper,
- * the page's drawing starts inside our clip, the last drawing is exactly the expected stamp in the top band, and
+ * the page's drawing starts inside our clip, the last drawing is exactly the expected stamp in its band, and
  * every annotation is a link inside the content rectangle.
  */
 export async function checkFilingCopy(pdf: Uint8Array | string, layout: FilingLayout, text: FilingStampText): Promise<FilingCheck> {
@@ -548,10 +581,11 @@ export async function checkFilingCopy(pdf: Uint8Array | string, layout: FilingLa
     const expected = filingStampLines(text, layout, idx + 1, n);
     if (JSON.stringify(shownLines) !== JSON.stringify(expected)) problems.push(`${p}: the stamp text differs from the expected lines`);
     if (!/\/W2PStamp\S*\s+7\s+Tf/.test(last) || !/\b0\s+g\b/.test(last) || !/\b0\s+Tr\b/.test(last)) problems.push(`${p}: the stamp is not drawn as 7 pt black filled text`);
+    const [band0, band1] = filingStampBand(layout);
     for (const m of last.matchAll(/1\s+0\s+0\s+1\s+([-\d.]+)\s+([-\d.]+)\s+Tm/g)) {
       const x = Number(m[1]);
       const y = Number(m[2]);
-      if (!near(x, layout.sidePt) || y <= layout.heightPt - layout.topPt || y >= layout.heightPt) problems.push(`${p}: a stamp line stands outside the top band`);
+      if (!near(x, layout.sidePt) || y <= band0 || y >= band1) problems.push(`${p}: a stamp line stands outside the ${layout.stampPosition} stamp band`);
     }
     const annots = node.lookup(PDFName.of('Annots'));
     if (annots instanceof PDFArray) {
@@ -638,6 +672,7 @@ export function buildFilingRecord(input: {
       landscape: layout.landscape,
       pageSizePt: [round(layout.widthPt), round(layout.heightPt)],
       bandsPt: { top: round(layout.topPt), bottom: round(layout.bottomPt), side: round(layout.sidePt) },
+      freeBottomPt: round(layout.freeBottomPt),
     },
     printer: {
       name: input.ctx.producer.name,
@@ -651,6 +686,7 @@ export function buildFilingRecord(input: {
     translation: input.ctx.translation,
     preparation: FILING_PREPARATION,
     stamp: {
+      position: layout.stampPosition,
       readLine: input.text.readLine,
       statement: input.text.statement,
       addressLines: wrapChars(stampSafeText(`Web address: ${input.text.url}`), maxW),
@@ -667,6 +703,23 @@ export function filingTextFromRecord(record: FilingRecord): FilingStampText {
     readLine: record.stamp.readLine,
     statement: record.stamp.statement,
   };
+}
+
+/**
+ * The layout a record promises, for re-checking a copy from nothing but the PDF and its record (the MCP server, for
+ * a copy the extension made; the tests). A record without stamp.position predates the option: the stamp is at the
+ * top. An unknown position throws.
+ */
+export function filingLayoutFromRecord(record: FilingRecord): FilingLayout {
+  const position: unknown = (record.stamp as { position?: unknown } | undefined)?.position ?? 'top';
+  if (position !== 'top' && position !== 'bottom') throw new Error(`the record names an unknown stamp position ${JSON.stringify(position)}`);
+  return computeFilingLayout({
+    paper: record.pdf.paper,
+    landscape: record.pdf.landscape,
+    viewportWidth: record.printer.viewportWidth,
+    text: filingTextFromRecord(record),
+    stampPosition: position,
+  });
 }
 
 /** "2026-12-15T17:30:38-08:00" -> "2026-12-15_173038": the local capture time, for file names (two copies of one page

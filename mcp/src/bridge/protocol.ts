@@ -26,6 +26,9 @@ export interface BridgeRenderOptions {
   timeoutMs: number;
   /** KW-001: make a filing copy; the extension then returns `filing`, its record. */
   filingCopy?: boolean;
+  /** F-11: where a filing copy's stamp goes; absent means 'top'. An older extension ignores it, and the server's
+   * re-check then refuses a stamp that is not where it was asked for. */
+  filingStampPosition?: 'top' | 'bottom';
 }
 
 export interface BridgeRenderParams {

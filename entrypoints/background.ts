@@ -30,6 +30,7 @@ import {
   type FilingContext,
   type FilingLayout,
   type FilingRecord,
+  type FilingStampPosition,
 } from '../mcp/src/engine/filing-copy';
 import {
   BridgeActionError,
@@ -113,6 +114,7 @@ export default defineBackground(() => {
       displayHeaderFooter: req.options?.displayHeaderFooter !== false,
       timeoutMs: Math.max(5000, Math.min(120000, Number(req.options?.timeoutMs) || 30000)),
       filingCopy: req.options?.filingCopy === true,
+      filingStampPosition: (req.options?.filingStampPosition === 'bottom' ? 'bottom' : 'top') as FilingStampPosition,
     };
     const nameFor = (u: string, filing?: FilingRecord): string =>
       `${sharedUrlToSafeBase(u)}-${filing ? filingNameStamp(filing) : new Date().toISOString().slice(0, 10)}.pdf`;
@@ -447,19 +449,20 @@ export default defineBackground(() => {
   // ── Types & Settings ──────────────────────────────────────────────
   type Paper = 'a4' | 'letter';
   type SaveMode = 'ask' | 'downloads' | 'custom';
-  interface Settings { paper: Paper; saveMode: SaveMode; customDir: string; customPath: string; filingCopy: boolean; }
-  const DEFAULTS: Settings = { paper: 'a4', saveMode: 'ask', customDir: '', customPath: '', filingCopy: false };
+  interface Settings { paper: Paper; saveMode: SaveMode; customDir: string; customPath: string; filingCopy: boolean; filingStampPosition: FilingStampPosition; }
+  const DEFAULTS: Settings = { paper: 'a4', saveMode: 'ask', customDir: '', customPath: '', filingCopy: false, filingStampPosition: 'top' };
 
   async function getSettings(): Promise<Settings> {
     try {
-      const raw: any = await chrome.storage.sync.get({ paper: 'a4', saveMode: 'ask', customDir: '', customPath: '', filingCopy: false, saveModeOld: undefined });
+      const raw: any = await chrome.storage.sync.get({ paper: 'a4', saveMode: 'ask', customDir: '', customPath: '', filingCopy: false, filingStampPosition: 'top', saveModeOld: undefined });
       let sm: string = raw.saveMode ?? (raw.saveModeOld === 'auto' ? 'downloads' : 'ask');
       if (sm === 'auto') sm = 'downloads';
       const paper = raw.paper === 'letter' ? 'letter' : 'a4';
       const saveMode: SaveMode = sm === 'custom' ? 'custom' : sm === 'downloads' ? 'downloads' : 'ask';
       const customDir = typeof raw.customDir === 'string' ? raw.customDir.trim() : '';
       const customPath = typeof raw.customPath === 'string' ? raw.customPath.trim() : '';
-      return { paper, saveMode, customDir, customPath, filingCopy: raw.filingCopy === true };
+      const filingStampPosition: FilingStampPosition = raw.filingStampPosition === 'bottom' ? 'bottom' : 'top';
+      return { paper, saveMode, customDir, customPath, filingCopy: raw.filingCopy === true, filingStampPosition };
     } catch { return DEFAULTS; }
   }
 
@@ -595,7 +598,7 @@ export default defineBackground(() => {
    * so no beforeprint handler can rewrite the page while it is printed. */
   async function printFilingBase(
     debuggee: chrome.debugger.Debuggee,
-    p: { sourceUrl: string; paper: PaperFormat; landscape: boolean; printBackground: boolean; viewportWidth: number },
+    p: { sourceUrl: string; paper: PaperFormat; landscape: boolean; printBackground: boolean; viewportWidth: number; stampPosition: FilingStampPosition },
   ) {
     let translation: FilingContext['translation'] = { detected: false, how: 'translation check failed: no result' };
     try {
@@ -613,7 +616,13 @@ export default defineBackground(() => {
     };
     const captured = formatCaptureTime(new Date());
     const text = { url: p.sourceUrl, readLine: captured.readLine, statement: buildFilingStatement(ctx) };
-    const layout: FilingLayout = computeFilingLayout({ paper: p.paper, landscape: p.landscape, viewportWidth: p.viewportWidth, text });
+    const layout: FilingLayout = computeFilingLayout({
+      paper: p.paper,
+      landscape: p.landscape,
+      viewportWidth: p.viewportWidth,
+      text,
+      stampPosition: p.stampPosition,
+    });
     let printed: any;
     await chrome.debugger.sendCommand(debuggee, 'Emulation.setScriptExecutionDisabled', { value: true });
     try {
@@ -640,6 +649,8 @@ export default defineBackground(() => {
       isBackgroundTab?: boolean;
       /** KW-001: stamp a filing copy and return its record. */
       filingCopy?: boolean;
+      /** F-11: the filing copy's stamp at the top of every page (default) or at the bottom, under the content. */
+      filingStampPosition?: FilingStampPosition;
       /** The address that was asked for, when the tab may have been redirected (the record states both). */
       requestedUrl?: string;
     },
@@ -726,6 +737,7 @@ export default defineBackground(() => {
           landscape: opts.landscape,
           printBackground: opts.printBackground,
           viewportWidth,
+          stampPosition: opts.filingStampPosition ?? 'top',
         });
         if (!opts.isBackgroundTab) {
           await cdpEval(debuggee, SCRIPT_RESTORE_PRINT_LAYOUT);
@@ -848,6 +860,7 @@ export default defineBackground(() => {
         displayHeaderFooter: true,
         isBackgroundTab: false,
         filingCopy: settings.filingCopy,
+        filingStampPosition: settings.filingStampPosition,
       });
 
       const base64 = rendered.base64;

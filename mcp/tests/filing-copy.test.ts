@@ -4,6 +4,8 @@
 // - WEBPAGE2PDF_ACCEPTANCE_OUT=<dir>: also writes every PDF with its record (and nc-*.pdf, the classic negative
 //   control, paired with the filing record it fails) for the reader's check, scripts/filing_copy_readback.py.
 // - WEBPAGE2PDF_REAL_PAGES=1: also three real public pages, rendered headless with the SSRF guard on.
+// - F-11: every crafted page is printed twice, with the stamp at the top (the default) and at the bottom; a copy whose
+//   record names the other position is a negative control too (nc-position-*).
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -19,16 +21,20 @@ import {
   buildFilingStatement,
   checkFilingCopy,
   computeFilingLayout,
+  filingLayoutFromRecord,
   filingNameStamp,
   filingRecordNameFor,
+  filingStampBand,
   filingStampLines,
   filingTextFromRecord,
   formatCaptureTime,
   stampSafeText,
   type FilingRecord,
+  type FilingStampPosition,
 } from '../src/engine/filing-copy.js';
 import { findLocalChromeExecutable, printLoadedPage, renderUrlHeadless, type HeadlessRenderResult } from '../src/engine/headless.js';
-import { handleWebpageToPdf, webpageToPdfToolDefinition } from '../src/tools/webpage-to-pdf.js';
+import { verifyBridgeFilingCopy } from '../src/tools/filing-output.js';
+import { handleWebpageToPdf, webpageToPdfInputSchema, webpageToPdfToolDefinition } from '../src/tools/webpage-to-pdf.js';
 import { HOSTILE_PAGES, LONG_QUERY } from './fixtures/hostile-pages.js';
 
 const mcpRoot = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -39,15 +45,9 @@ const sha256 = (b: Uint8Array): string => createHash('sha256').update(b).digest(
 
 /** The server's own re-check of a filing copy, from nothing but the PDF and its record. */
 async function recheck(bytes: Uint8Array, record: FilingRecord) {
-  const text = filingTextFromRecord(record);
-  const layout = computeFilingLayout({
-    paper: record.pdf.paper,
-    landscape: record.pdf.landscape,
-    viewportWidth: record.printer.viewportWidth,
-    text,
-  });
-  return checkFilingCopy(bytes, layout, text);
+  return checkFilingCopy(bytes, filingLayoutFromRecord(record), filingTextFromRecord(record));
 }
+const FREE_BOTTOM_PT = (16 / 25.4) * 72;
 
 function saveForReadback(name: string, res: HeadlessRenderResult, record: FilingRecord): void {
   if (!OUT) return;
@@ -96,6 +96,34 @@ describe('filing copy: units', () => {
     ).toThrow(/too long for a filing copy stamp/);
   });
 
+  it('F-11: the stamp band is at the top or right under the content; the strip at the bottom edge stays empty', () => {
+    const text = { url: 'https://example.test/a', readLine: formatCaptureTime(new Date(0), 0).readLine, statement: 'What this is: a test.' };
+    const top = computeFilingLayout({ paper: 'a4', landscape: false, viewportWidth: 1920, text });
+    const bottom = computeFilingLayout({ paper: 'a4', landscape: false, viewportWidth: 1920, text, stampPosition: 'bottom' });
+    expect(top.stampPosition).toBe('top');
+    expect(bottom.stampPosition).toBe('bottom');
+    expect(top.freeBottomPt).toBeCloseTo(FREE_BOTTOM_PT, 6);
+    expect(bottom.freeBottomPt).toBeCloseTo(FREE_BOTTOM_PT, 6);
+    expect(top.bottomPt).toBeCloseTo(FREE_BOTTOM_PT, 6);
+    expect(bottom.topPt).toBeCloseTo(28.8, 6);
+    // the same stamp height, moved under the content; the free strip stays below it
+    expect(bottom.bottomPt).toBeCloseTo(FREE_BOTTOM_PT + top.topPt, 6);
+    expect(bottom.contentHeightPt).toBeCloseTo(bottom.heightPt - 28.8 - FREE_BOTTOM_PT - top.topPt, 6);
+    const [t0, t1] = filingStampBand(top);
+    expect(t0).toBeCloseTo(top.heightPt - top.topPt, 6);
+    expect(t1).toBeCloseTo(top.heightPt, 6);
+    const [b0, b1] = filingStampBand(bottom);
+    expect(b0).toBeCloseTo(FREE_BOTTOM_PT, 6);
+    expect(b1).toBeCloseTo(FREE_BOTTOM_PT + top.topPt, 6);
+    expect(filingStampLines(text, bottom, 1, 2)).toEqual(filingStampLines(text, top, 1, 2));
+    expect(() =>
+      computeFilingLayout({ paper: 'a4', landscape: false, viewportWidth: 1920, text, stampPosition: 'left' as FilingStampPosition }),
+    ).toThrow(/Unknown filing copy stamp position/);
+    expect(() =>
+      computeFilingLayout({ paper: 'a4', landscape: true, viewportWidth: 1920, stampPosition: 'bottom', text: { ...text, url: 'https://example.test/' + 'x'.repeat(40_000) } }),
+    ).toThrow(/too long for a filing copy stamp/);
+  });
+
   it('puts the page-1 statement on page 1 only and says what the copy is', () => {
     const statement = buildFilingStatement({
       producer: { name: 'webpage2pdf-mcp', version: '9.9.9' },
@@ -115,9 +143,16 @@ describe('filing copy: units', () => {
     expect(p2).toContain('Captured X · page 2 of 3');
   });
 
-  it('declares filing_copy in the MCP tool schema', () => {
-    const props = webpageToPdfToolDefinition.inputSchema.properties as Record<string, { type: string }>;
+  it('declares filing_copy and filing_stamp_position in the MCP tool schema', () => {
+    const props = webpageToPdfToolDefinition.inputSchema.properties as Record<string, { type: string; enum?: string[] }>;
     expect(props.filing_copy?.type).toBe('boolean');
+    expect(props.filing_stamp_position?.type).toBe('string');
+    expect(props.filing_stamp_position?.enum).toEqual(['top', 'bottom']);
+    const ok = (a: Record<string, unknown>): boolean => webpageToPdfInputSchema.safeParse(a).success;
+    expect(ok({ url: 'https://example.com/', filing_copy: true, filing_stamp_position: 'bottom' })).toBe(true);
+    expect(ok({ url: 'https://example.com/', filing_copy: true, filing_stamp_position: 'top' })).toBe(true);
+    expect(ok({ url: 'https://example.com/', filing_stamp_position: 'bottom' })).toBe(false);
+    expect(ok({ url: 'https://example.com/', filing_copy: true, filing_stamp_position: 'left' })).toBe(false);
   });
 });
 
@@ -152,7 +187,7 @@ describe.skipIf(!chromePath)('filing copy: crafted hostile pages (shared engine,
   });
 
   // Navigation and SSRF stay in renderUrlHeadless (which refuses 127.0.0.1); the page-level print is the same code.
-  async function render(url: string, filingCopy: boolean, paper: 'a4' | 'letter' = 'a4', landscape = false) {
+  async function render(url: string, filingCopy: boolean, paper: 'a4' | 'letter' = 'a4', landscape = false, stampPosition: FilingStampPosition = 'top') {
     const page = await browser.newPage();
     try {
       await page.setViewport({ width: 1920, height: 1080, deviceScaleFactor: 1, isMobile: false });
@@ -167,6 +202,7 @@ describe.skipIf(!chromePath)('filing copy: crafted hostile pages (shared engine,
           displayHeaderFooter: true, // the pre-KW-001 default; a filing copy ignores it
           timeoutMs: 30_000,
           filingCopy,
+          filingStampPosition: stampPosition,
           producer: { name: 'webpage2pdf-mcp acceptance', version: '0' },
         },
         { requestedUrl: url, finalUrl: page.url(), title: await page.title(), browser: await browser.version(), session: 'fresh-headless-profile' },
@@ -176,19 +212,26 @@ describe.skipIf(!chromePath)('filing copy: crafted hostile pages (shared engine,
     }
   }
 
-  const cases: Array<[string, string, 'a4' | 'letter', boolean]> = [
-    ...Object.keys(HOSTILE_PAGES).map((n): [string, string, 'a4' | 'letter', boolean] => [n, `/${n}`, 'a4', false]),
+  type Case = [string, string, 'a4' | 'letter', boolean];
+  const baseCases: Case[] = [
+    ...Object.keys(HOSTILE_PAGES).map((n): Case => [n, `/${n}`, 'a4', false]),
     ['long', `/long/bulletins/2026/meadow-survey${LONG_QUERY}`, 'a4', false],
     ['plain-letter-landscape', '/plain', 'letter', true],
   ];
+  const cases: Array<[...Case, FilingStampPosition]> = [
+    ...baseCases.map((c): [...Case, FilingStampPosition] => [...c, 'top']),
+    ...baseCases.map((c): [...Case, FilingStampPosition] => [`${c[0]}-bottom`, c[1], c[2], c[3], 'bottom']),
+  ];
 
-  for (const [name, route, paper, landscape] of cases) {
+  for (const [name, route, paper, landscape, position] of cases) {
     it(`${name}: stamped on every page, record and hash agree, the check passes`, async () => {
       const url = `${base}${route}`;
-      const res = await render(url, true, paper, landscape);
+      const res = await render(url, true, paper, landscape, position);
       const record = res.filing!;
       expect(record.format).toBe(FILING_RECORD_FORMAT);
       expect(record.url).toBe(url);
+      expect(record.stamp.position).toBe(position);
+      expect(record.pdf.freeBottomPt).toBeCloseTo(FREE_BOTTOM_PT, 1);
       expect(record.printer.scriptsPausedForPrint).toBe(true);
       const bytes = new Uint8Array(Buffer.from(res.pdfBase64, 'base64'));
       expect(sha256(bytes)).toBe(record.pdf.sha256);
@@ -198,7 +241,7 @@ describe.skipIf(!chromePath)('filing copy: crafted hostile pages (shared engine,
       expect(check.ok).toBe(true);
       expect(check.pages).toBe(record.pdf.pages);
       expect(check.pages).toBe(res.pageCount);
-      expect(check.pages).toBeGreaterThan(name === 'links' ? 0 : 1);
+      expect(check.pages).toBeGreaterThan(name.startsWith('links') ? 0 : 1);
       saveForReadback(name, res, record);
     }, 120_000);
   }
@@ -215,6 +258,44 @@ describe.skipIf(!chromePath)('filing copy: crafted hostile pages (shared engine,
       // the reader's check must fail it too: the classic PDF paired with the record it does not satisfy
       writeFileSync(path.join(OUT, 'nc-plain.pdf'), Buffer.from(classic.pdfBase64, 'base64'));
       writeFileSync(path.join(OUT, 'nc-plain.record.json'), `${JSON.stringify({ ...filing.filing!, pdf: { ...filing.filing!.pdf, file: 'nc-plain.pdf' } }, null, 2)}\n`);
+    }
+  }, 120_000);
+
+  it('F-11 negative control: a record that names the other stamp position fails the check and the server re-check', async () => {
+    const url = `${base}/plain`;
+    const r2 = (v: number): number => Math.round(v * 100) / 100;
+    for (const [made, claimed] of [['top', 'bottom'], ['bottom', 'top']] as const) {
+      const res = await render(url, true, 'a4', false, made);
+      const record = res.filing!;
+      const bytes = new Uint8Array(Buffer.from(res.pdfBase64, 'base64'));
+      // the record lies about the position only: the same text and hash, the bands of the claimed position
+      const claimedLayout = computeFilingLayout({ paper: 'a4', landscape: false, viewportWidth: 1920, text: filingTextFromRecord(record), stampPosition: claimed });
+      const lying: FilingRecord = {
+        ...record,
+        pdf: { ...record.pdf, bandsPt: { top: r2(claimedLayout.topPt), bottom: r2(claimedLayout.bottomPt), side: r2(claimedLayout.sidePt) } },
+        stamp: { ...record.stamp, position: claimed },
+      };
+      const check = await recheck(bytes, lying);
+      expect(check.ok).toBe(false);
+      expect(check.problems.join(' ')).toMatch(/content clip|stamp band/);
+      // the server keeps the copy only when the stamp stands where it was asked for and where its record says
+      expect((await verifyBridgeFilingCopy(res.pdfBase64, lying, url, claimed)).ok).toBe(false);
+      const otherAsked = await verifyBridgeFilingCopy(res.pdfBase64, record, url, claimed);
+      expect(otherAsked.ok).toBe(false);
+      expect(otherAsked.ok ? '' : otherAsked.reason).toMatch(new RegExp(`at the ${made}, not at the ${claimed}`));
+      expect((await verifyBridgeFilingCopy(res.pdfBase64, record, url, made)).ok).toBe(true);
+      const unknown = { ...record, stamp: { ...record.stamp, position: 'left' } } as unknown as FilingRecord;
+      expect((await verifyBridgeFilingCopy(res.pdfBase64, unknown, url, made)).ok).toBe(false);
+      // a record from before F-11 has no stamp.position: it means the top
+      const { position: _dropped, ...legacyStamp } = record.stamp;
+      const legacy = { ...record, stamp: legacyStamp } as unknown as FilingRecord;
+      expect(filingLayoutFromRecord(legacy).stampPosition).toBe('top');
+      expect((await recheck(bytes, legacy)).ok).toBe(made === 'top');
+      if (OUT) {
+        const name = `nc-position-${made}-claims-${claimed}`;
+        writeFileSync(path.join(OUT, `${name}.pdf`), Buffer.from(bytes));
+        writeFileSync(path.join(OUT, `${name}.record.json`), `${JSON.stringify({ ...lying, pdf: { ...lying.pdf, file: `${name}.pdf` } }, null, 2)}\n`);
+      }
     }
   }, 120_000);
 
@@ -253,11 +334,40 @@ describe.skipIf(!chromePath)('filing copy: the MCP tool writes the PDF and its r
     expect(sha256(bytes)).toBe(record.pdf.sha256);
     expect((await recheck(bytes, record)).ok).toBe(true);
   }, 120_000);
+
+  it('F-11: filing_stamp_position "bottom" -> the record and the result say bottom, the check passes', async () => {
+    const result = await handleWebpageToPdf(
+      { url: 'https://example.com/', filing_copy: true, filing_stamp_position: 'bottom', output_path: tmp + path.sep },
+      { serverVersion: '0.0.0-test', bridge: null, bridgeDisabledReason: 'test' },
+    );
+    const text = (result.content?.[0] as { text?: string })?.text ?? '';
+    expect(result.isError, text).toBeFalsy();
+    expect(text).toContain('stamp_position: bottom');
+    const pdfPath = /file_path: (.+)/.exec(text)?.[1]?.trim() ?? '';
+    const recordPath = /record_path: (.+)/.exec(text)?.[1]?.trim() ?? '';
+    const bytes = new Uint8Array(readFileSync(pdfPath));
+    const record = JSON.parse(readFileSync(recordPath, 'utf8')) as FilingRecord;
+    expect(record.stamp.position).toBe('bottom');
+    expect(sha256(bytes)).toBe(record.pdf.sha256);
+    expect((await recheck(bytes, record)).ok).toBe(true);
+  }, 120_000);
+
+  it('F-11: filing_stamp_position without filing_copy is refused before anything is rendered', async () => {
+    const result = await handleWebpageToPdf(
+      { url: 'https://example.com/', filing_stamp_position: 'bottom', output_path: tmp + path.sep },
+      { serverVersion: '0.0.0-test', bridge: null, bridgeDisabledReason: 'test' },
+    );
+    const text = (result.content?.[0] as { text?: string })?.text ?? '';
+    expect(result.isError).toBe(true);
+    expect(text).toContain('filing_copy');
+  });
 });
 
 // The built CLI: runs once `npm run build` has produced dist/ with the filing code (skipped on an older build).
 const cliEntry = path.join(mcpRoot, 'dist', 'cli.js');
 const builtWithFiling = existsSync(path.join(mcpRoot, 'dist', 'tools', 'filing-output.js'));
+// F-11: the stamp position reached the build (the tests run before `npm run build`, so on an older dist this is false)
+const builtWithStampPosition = builtWithFiling && readFileSync(cliEntry, 'utf8').includes('--stamp-position');
 describe.skipIf(!chromePath || !builtWithFiling)('filing copy: the built CLI (--filing-copy)', () => {
   const tmp = mkdtempSync(path.join(os.tmpdir(), 'w2p-filing-cli-'));
   afterAll(() => rmSync(tmp, { recursive: true, force: true }));
@@ -274,19 +384,40 @@ describe.skipIf(!chromePath || !builtWithFiling)('filing copy: the built CLI (--
     expect(sha256(new Uint8Array(readFileSync(out.file_path)))).toBe(out.sha256);
     const record = JSON.parse(readFileSync(out.record_path, 'utf8')) as FilingRecord;
     expect(record.printer.name).toBe('webpage2pdf-mcp CLI');
+    if (builtWithStampPosition) expect(record.stamp.position).toBe('top');
+  }, 150_000);
+
+  it.skipIf(!builtWithStampPosition)('F-11: --stamp-position bottom puts the stamp at the bottom; without --filing-copy it is refused', () => {
+    const run = spawnSync(
+      process.execPath,
+      [cliEntry, 'https://example.com/', '--filing-copy', '--stamp-position', 'bottom', '-o', tmp + path.sep, '--json'],
+      { encoding: 'utf8', timeout: 120_000 },
+    );
+    expect(run.status, run.stderr).toBe(0);
+    const out = JSON.parse(run.stdout) as { record_path: string; stamp_position: string };
+    expect(out.stamp_position).toBe('bottom');
+    const record = JSON.parse(readFileSync(out.record_path, 'utf8')) as FilingRecord;
+    expect(record.stamp.position).toBe('bottom');
+    const refused = spawnSync(process.execPath, [cliEntry, 'https://example.com/', '--stamp-position', 'bottom'], { encoding: 'utf8', timeout: 30_000 });
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain('add --filing-copy');
+    const bad = spawnSync(process.execPath, [cliEntry, 'https://example.com/', '--filing-copy', '--stamp-position', 'left'], { encoding: 'utf8', timeout: 30_000 });
+    expect(bad.status).toBe(1);
+    expect(bad.stderr).toContain('--stamp-position must be top or bottom');
   }, 150_000);
 });
 
 // Three real public pages, rendered exactly as a user's request would be (SSRF guard on, fresh headless profile).
 // travel.state.gov was tried first (2026-12-16): it served headless Chrome a Cloudflare "Attention Required!" block
 // page, so it is not used here - a filing copy of it is a faithful copy of the block page, not of the bulletin.
-const REAL_PAGES: Array<[string, string]> = [
-  ['real-uscis-policy-manual', 'https://www.uscis.gov/policy-manual/volume-12-part-d-chapter-2'],
-  ['real-wikipedia-pdf', 'https://en.wikipedia.org/wiki/PDF'],
-  ['real-mdn-css-page', 'https://developer.mozilla.org/en-US/docs/Web/CSS/@page'],
+const REAL_PAGES: Array<[string, string, FilingStampPosition]> = [
+  ['real-uscis-policy-manual', 'https://www.uscis.gov/policy-manual/volume-12-part-d-chapter-2', 'top'],
+  ['real-wikipedia-pdf', 'https://en.wikipedia.org/wiki/PDF', 'top'],
+  ['real-mdn-css-page', 'https://developer.mozilla.org/en-US/docs/Web/CSS/@page', 'top'],
+  ['real-wikipedia-pdf-bottom', 'https://en.wikipedia.org/wiki/PDF', 'bottom'],
 ];
-describe.skipIf(!chromePath || !REAL)('filing copy: three real pages (WEBPAGE2PDF_REAL_PAGES=1)', () => {
-  for (const [name, url] of REAL_PAGES) {
+describe.skipIf(!chromePath || !REAL)('filing copy: real pages (WEBPAGE2PDF_REAL_PAGES=1)', () => {
+  for (const [name, url, position] of REAL_PAGES) {
     it(`${name}: stamped and checked on every page`, async () => {
       const res = await renderUrlHeadless(url, {
         paper: 'a4',
@@ -296,10 +427,12 @@ describe.skipIf(!chromePath || !REAL)('filing copy: three real pages (WEBPAGE2PD
         displayHeaderFooter: true,
         timeoutMs: 60_000,
         filingCopy: true,
+        filingStampPosition: position,
         producer: { name: 'webpage2pdf-mcp acceptance', version: '0' },
       });
       const record = res.filing!;
       const bytes = new Uint8Array(Buffer.from(res.pdfBase64, 'base64'));
+      expect(record.stamp.position).toBe(position);
       expect(sha256(bytes)).toBe(record.pdf.sha256);
       const check = await recheck(bytes, record);
       expect(check.problems).toEqual([]);

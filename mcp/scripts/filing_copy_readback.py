@@ -6,14 +6,17 @@ usage: python filing_copy_readback.py <dir> [--expect-fail-prefix nc-]
 For every <name>.pdf in <dir> with <name>.record.json beside it, one OK / FAIL line per page:
   - the stamp shows the web address, the capture time and "page N of M" for the page's own N (page 1: also the
     statement of what the PDF is);
-  - the margins (top band, side strips, bottom band) hold the stamp and nothing else, in the text layer and in ink;
+  - the margins (top, side strips, bottom) hold the stamp and nothing else, in the text layer and in ink;
+  - the stamp stands in the band its record names (stamp.position: "top" of the paper, or "bottom", the band right
+    under the content);
   - there is ink where the stamp stands (no white, transparent or invisible stamp text);
-  - the bottom band is empty: no text and no ink, so the exhibit label has room.
+  - the strip at the bottom edge (pdf.freeBottomPt) is empty: no text and no ink, so the exhibit label has room.
 The PDF's SHA-256 must equal the record's. A file whose name starts with the expect-fail prefix is a negative control
 (for example the classic PDF of the same page, paired with the filing record it does not satisfy): it must FAIL.
 The last line is VERDICT: OK or VERDICT: FAIL (exit code 0 or 1).
 
-The record supplies the expectations: url, stamp.readLine, stamp.statement and pdf.bandsPt. The checks render the pages
+The record supplies the expectations: url, stamp.readLine, stamp.statement, stamp.position, pdf.bandsPt and
+pdf.freeBottomPt (a record without the last two predates them: the stamp is at the top). The checks render the pages
 (PyMuPDF, 100 dpi, ink = luma below 128) and read the text layer; they do not use the code that made the PDF.
 Needs PyMuPDF and NumPy.
 """
@@ -76,6 +79,10 @@ def check_document(pdf_path, rec):
     n, out, body_forged = len(doc), {}, 0
     bands = rec["pdf"]["bandsPt"]
     top, bot, side = float(bands["top"]), float(bands["bottom"]), float(bands["side"])
+    lab = float(rec["pdf"].get("freeBottomPt", bot))  # the empty strip at the bottom edge, inside the bottom margin
+    pos = rec["stamp"].get("position", "top")
+    if pos not in ("top", "bottom") or not 0 < lab <= bot:
+        doc_fail.append("record-bands[%s,%s]" % (pos, lab))
     key = ws(stamp_safe("Web address: " + rec["url"]))
     statement = ws(stamp_safe(rec["stamp"]["statement"]))
     for pg in doc:
@@ -91,7 +98,7 @@ def check_document(pdf_path, rec):
             b = pymupdf.Rect(sp["bbox"])
             cx, cy = (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2
             if cy < top or cy > H - bot or cx < side or cx > W - side:
-                margin.append((t, b, sp, cy > H - bot))
+                margin.append((t, b, sp, cy > H - lab))
         got = ws("".join(m[0] for m in margin))
         if key not in got:
             f.append("address")
@@ -113,12 +120,20 @@ def check_document(pdf_path, rec):
             if sp.get("type") == 3 or (op if op is not None else 1) < 0.5 or not has_ink(L, pg, b, len(ws(t))):
                 f.append("stamp-no-ink[%s]" % t.strip()[:30])
                 break
-        bb = box(L, pg, pymupdf.Rect(0, H - bot + G, W, H))
+        for t, b, sp, _ in ours:
+            cy = (b.y0 + b.y1) / 2
+            if not (cy < top if pos == "top" else H - bot < cy < H - lab):
+                f.append("stamp-not-in-%s-band" % pos)
+                break
+        bb = box(L, pg, pymupdf.Rect(0, H - lab + G, W, H))
         if bb and int((L[bb[1]:bb[3], bb[0]:bb[2]] < INK).sum()):
             f.append("bottom-ink")
         mask = np.zeros(L.shape, bool)
-        for r in (pymupdf.Rect(0, 0, W, top - G), pymupdf.Rect(0, 0, side - G, H - bot),
-                  pymupdf.Rect(W - side + G, 0, W, H - bot)):
+        strips = [pymupdf.Rect(0, 0, W, top - G), pymupdf.Rect(0, 0, side - G, H - lab),
+                  pymupdf.Rect(W - side + G, 0, W, H - lab)]
+        if bot > lab + G:  # the stamp band under the content (stamp.position "bottom")
+            strips.append(pymupdf.Rect(0, H - bot + G, W, H - lab))
+        for r in strips:
             q = box(L, pg, r)
             if q:
                 mask[q[1]:q[3], q[0]:q[2]] = True

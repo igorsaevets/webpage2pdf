@@ -22,6 +22,7 @@ description: Render any webpage or the user's active browser tab to a crisp 1920
 | `display_header_footer` | `true` | Set `false` to omit the source URL footer. |
 | `timeout_ms` | `30000` | Increase up to `120000` for slow dashboards or heavy media pages. |
 | `filing_copy` | `false` | Set `true` when the PDF will be filed as evidence or an exhibit. Every page is stamped with the address, the capture time and "page N of M"; page 1 says what the PDF is. The result adds `record_path` (a `.record.json` beside the PDF), `sha256` and `captured`. `display_header_footer` is ignored. |
+| `filing_stamp_position` | `"top"` | Only with `filing_copy: true`. `"bottom"` puts the stamp right under the page instead of above it, when the user asks for the address and time at the bottom. A strip at the bottom edge stays empty for the exhibit label either way. |
 
 ## Choosing the Right Mode
 

@@ -21,9 +21,13 @@ export const webpageToPdfInputSchema = z
     viewport_width: z.number().int().min(1024).max(3840).optional().default(1920),
     timeout_ms: z.number().int().min(5000).max(120000).optional().default(30000),
     filing_copy: z.boolean().optional().default(false),
+    filing_stamp_position: z.enum(['top', 'bottom']).optional(),
   })
   .refine((data) => data.active_tab === true || data.url !== undefined, {
     message: 'Provide `url` (e.g. "https://example.com") or set `active_tab: true`.',
+  })
+  .refine((data) => data.filing_stamp_position === undefined || data.filing_copy === true, {
+    message: '`filing_stamp_position` places the stamp of a filing copy: set `filing_copy: true` as well.',
   });
 
 export type WebpageToPdfInput = z.infer<typeof webpageToPdfInputSchema>;
@@ -35,7 +39,7 @@ export const webpageToPdfToolDefinition = {
     'Saves the PDF file to `output_path` (or a unique file in the system temp folder) and returns file path, size, and page count. ' +
     'When Agent Bridge is enabled and paired in the webpage2pdf Chrome extension, `url` renders inside the user’s real browser (preserving cookies and logins) and `active_tab: true` captures the currently open tab in-place (preserving SPA state and live translations). ' +
     'Without Agent Bridge, `url` falls back cleanly to local headless Chrome/Edge/Brave. ' +
-    'With `filing_copy: true` it makes a filing copy for use as an exhibit: every page is stamped with the web address, the capture time and "page N of M" in a top band the page cannot reach, the bottom band is left empty for the exhibit label, page 1 says what the PDF is, and a `.record.json` with the PDF\'s SHA-256 is saved beside it.',
+    'With `filing_copy: true` it makes a filing copy for use as an exhibit: every page is stamped with the web address, the capture time and "page N of M" in a band the page cannot reach (at the top by default, or under the page with `filing_stamp_position: "bottom"`), a strip at the bottom edge is left empty for the exhibit label, page 1 says what the PDF is, and a `.record.json` with the PDF\'s SHA-256 is saved beside it.',
   inputSchema: {
     type: 'object' as const,
     properties: {
@@ -97,7 +101,14 @@ export const webpageToPdfToolDefinition = {
         type: 'boolean' as const,
         default: false,
         description:
-          'Make a filing copy for use as an exhibit: the web address, the capture time (UTC and local) and "page N of M" are stamped on every page where the page cannot forge or cover them, the bottom margin stays empty for the exhibit label, page 1 states what the PDF is (live view, browser, signed-in session or not, machine translation detected or not), and a `<name>.record.json` with the PDF\'s SHA-256 is written beside the PDF. `display_header_footer` is ignored. Default: false.',
+          'Make a filing copy for use as an exhibit: the web address, the capture time (UTC and local) and "page N of M" are stamped on every page where the page cannot forge or cover them (see `filing_stamp_position`), a strip at the bottom edge stays empty for the exhibit label, page 1 states what the PDF is (live view, browser, signed-in session or not, machine translation detected or not), and a `<name>.record.json` with the PDF\'s SHA-256 is written beside the PDF. `display_header_footer` is ignored. Default: false.',
+      },
+      filing_stamp_position: {
+        type: 'string' as const,
+        enum: ['top', 'bottom'],
+        default: 'top',
+        description:
+          'Where a filing copy\'s stamp goes: "top" (the top of every page, the default) or "bottom" (right under the page\'s content). Either way the strip at the bottom edge stays empty for the exhibit label. Only with `filing_copy: true`.',
       },
     },
     additionalProperties: false,
@@ -179,6 +190,7 @@ export async function handleWebpageToPdf(rawArgs: unknown, ctx: ToolContext): Pr
   }
 
   const args = parsed.data;
+  const stampPosition = args.filing_stamp_position ?? 'top';
   const renderOpts = {
     paper: args.paper,
     landscape: args.landscape,
@@ -186,10 +198,11 @@ export async function handleWebpageToPdf(rawArgs: unknown, ctx: ToolContext): Pr
     printBackground: args.print_background,
     displayHeaderFooter: args.display_header_footer,
     timeoutMs: args.timeout_ms,
-    ...(args.filing_copy ? { filingCopy: true } : {}),
+    ...(args.filing_copy ? { filingCopy: true, filingStampPosition: stampPosition } : {}),
   };
   const filingLines = (recordPath: string, record: FilingRecord): string[] => [
     `filing_copy: yes`,
+    `stamp_position: ${record.stamp.position ?? 'top'}`,
     `record_path: ${recordPath}`,
     `sha256: ${record.pdf.sha256}`,
     `captured: ${record.stamp.readLine}`,
@@ -224,7 +237,7 @@ export async function handleWebpageToPdf(rawArgs: unknown, ctx: ToolContext): Pr
         options: renderOpts,
       });
       if (args.filing_copy) {
-        const v = await verifyBridgeFilingCopy(res.pdfBase64, res.filing, res.url);
+        const v = await verifyBridgeFilingCopy(res.pdfBase64, res.filing, res.url, stampPosition);
         if (!v.ok) return errorResult(`Filing copy of the active tab refused: ${v.reason}`);
         const out = writeFilingCopy(args.output_path, v.bytes, v.record);
         return {
@@ -279,7 +292,7 @@ export async function handleWebpageToPdf(rawArgs: unknown, ctx: ToolContext): Pr
         throw new Error('the connected extension does not make filing copies yet');
       }
       if (args.filing_copy) {
-        const v = await verifyBridgeFilingCopy(res.pdfBase64, res.filing, res.url);
+        const v = await verifyBridgeFilingCopy(res.pdfBase64, res.filing, res.url, stampPosition);
         if (!v.ok) return errorResult(`Filing copy via Agent Bridge refused: ${v.reason}`);
         const out = writeFilingCopy(args.output_path, v.bytes, v.record);
         return {

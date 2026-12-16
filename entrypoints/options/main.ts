@@ -1,10 +1,12 @@
-const DEFAULTS = { paper: 'a4', saveMode: 'ask', customDir: '', customPath: '', filingCopy: false } as const;
+const DEFAULTS = { paper: 'a4', saveMode: 'ask', customDir: '', customPath: '', filingCopy: false, filingStampPosition: 'top' } as const;
 
 const paperInputs = document.querySelectorAll<HTMLInputElement>('input[name="paper"]');
 const saveModeInputs = document.querySelectorAll<HTMLInputElement>('input[name="saveMode"]');
 const customDirInput = document.getElementById('customDir') as HTMLInputElement;
 const customPathInput = document.getElementById('customPath') as HTMLInputElement;
 const filingCopyInput = document.getElementById('filingCopy') as HTMLInputElement;
+const stampInputs = document.querySelectorAll<HTMLInputElement>('input[name="filingStampPosition"]');
+const filingStampField = document.getElementById('filingStampField') as HTMLDivElement;
 const saveBtn = document.getElementById('save') as HTMLButtonElement;
 const resetBtn = document.getElementById('reset') as HTMLButtonElement;
 const statusEl = document.getElementById('status') as HTMLSpanElement;
@@ -37,6 +39,9 @@ function updateVisibility() {
   // host check: try ping native host indirectly? just show warn if custom selected — real check on save
   if (mode === 'custom') hostWarn.classList.add('show');
   else hostWarn.classList.remove('show');
+  // F-11: where the stamp goes matters only for a filing copy
+  filingStampField.style.opacity = filingCopyInput.checked ? '1' : '0.45';
+  for (const el of stampInputs) el.disabled = !filingCopyInput.checked;
 }
 
 async function load() {
@@ -50,6 +55,8 @@ async function load() {
   customDirInput.value = typeof v.customDir === 'string' ? v.customDir : '';
   customPathInput.value = typeof v.customPath === 'string' ? v.customPath : '';
   filingCopyInput.checked = v.filingCopy === true;
+  const stampPosition = v.filingStampPosition === 'bottom' ? 'bottom' : 'top';
+  for (const el of stampInputs) el.checked = el.value === stampPosition;
   updateVisibility();
 }
 
@@ -62,6 +69,7 @@ function current() {
     customDir: customDirInput.value.trim(),
     customPath: customPathInput.value.trim(),
     filingCopy: filingCopyInput.checked,
+    filingStampPosition: Array.from(stampInputs).find(i=>i.checked)?.value === 'bottom' ? 'bottom' : 'top',
   } as const;
 }
 
@@ -86,6 +94,7 @@ resetBtn.addEventListener('click', async () => {
 for (const el of [...paperInputs, ...saveModeInputs]) el.addEventListener('change', ()=>{ updateVisibility(); save(); });
 customDirInput.addEventListener('change', save);
 customPathInput.addEventListener('change', save);
-filingCopyInput.addEventListener('change', save);
+filingCopyInput.addEventListener('change', ()=>{ updateVisibility(); save(); });
+for (const el of stampInputs) el.addEventListener('change', save);
 
 load();

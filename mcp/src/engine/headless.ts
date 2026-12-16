@@ -12,6 +12,7 @@ import {
   type FilingContext,
   type FilingRecord,
   type FilingSession,
+  type FilingStampPosition,
 } from './filing-copy.js';
 import {
   SCRIPT_DETECT_TRANSLATION,
@@ -38,8 +39,10 @@ export interface HeadlessRenderOptions {
   displayHeaderFooter: boolean;
   timeoutMs: number;
   /** KW-001: print a filing copy - the address, capture time and "page N of M" stamped on every page in a band the
-   * page cannot reach, the bottom band left empty for the exhibit label, page 1 saying what the PDF is. */
+   * page cannot reach, a strip at the bottom edge left empty for the exhibit label, page 1 saying what the PDF is. */
   filingCopy?: boolean;
+  /** F-11: the filing copy's stamp at the 'top' of every page (the default) or at the 'bottom', under the content. */
+  filingStampPosition?: FilingStampPosition;
   /** Who prints, for the filing copy's page-1 statement and record. */
   producer?: { name: string; version: string };
 }
@@ -291,7 +294,13 @@ export async function printLoadedPage(page: Page, opts: HeadlessRenderOptions, m
   };
   const captured = formatCaptureTime(new Date());
   const text = { url: meta.finalUrl, readLine: captured.readLine, statement: buildFilingStatement(ctx) };
-  const layout = computeFilingLayout({ paper: opts.paper, landscape: opts.landscape, viewportWidth: opts.viewportWidth, text });
+  const layout = computeFilingLayout({
+    paper: opts.paper,
+    landscape: opts.landscape,
+    viewportWidth: opts.viewportWidth,
+    text,
+    stampPosition: opts.filingStampPosition,
+  });
 
   // Page scripts are paused for the print call only: no beforeprint handler can rewrite the page as it is printed.
   let printed: { data: string };

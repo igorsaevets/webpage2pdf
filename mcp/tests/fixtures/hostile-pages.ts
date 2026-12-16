@@ -1,5 +1,6 @@
 // KW-001 acceptance: crafted hostile pages. Each one tries to forge, cover or crowd the filing-copy stamp, or to put
-// ink in the bottom margin that must stay free for the exhibit label. All text is synthetic.
+// ink in the strip at the bottom edge that must stay free for the exhibit label. Every page is printed with the stamp
+// at the top and at the bottom (F-11). All text is synthetic.
 const para = (i: number): string =>
   `<p style="font-size:18px;line-height:1.5;margin:0 0 18px">Paragraph ${i}. The meadow survey counts nesting birds ` +
   `along the north trail every June; volunteers file their tallies with the ranger station before the first of July. ` +

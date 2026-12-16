@@ -19,8 +19,11 @@ Options:
   --no-footer            Omit the source URL footer
   --filing-copy          Make a filing copy for use as an exhibit: the web address, capture time
                          and "page N of M" stamped on every page where the page cannot reach them,
-                         the bottom margin left empty for the exhibit label, page 1 saying what the
-                         PDF is, and <name>.record.json (with the PDF's SHA-256) saved beside it
+                         a strip at the bottom edge left empty for the exhibit label, page 1 saying
+                         what the PDF is, and <name>.record.json (with the PDF's SHA-256) saved beside it
+  --stamp-position <top|bottom>
+                         With --filing-copy: the stamp at the top of every page (default) or at the
+                         bottom, right under the page's content
   --timeout <ms>         Timeout in milliseconds (default: 30000)
   --json                 Print machine-readable JSON result to stdout
   --version              Print version and exit
@@ -29,7 +32,8 @@ Options:
 Examples:
   webpage2pdf https://example.com -o ./example.pdf
   webpage2pdf https://example.com --paper letter --landscape --width 1440
-  webpage2pdf https://example.com --filing-copy -o ./exhibits/`;
+  webpage2pdf https://example.com --filing-copy -o ./exhibits/
+  webpage2pdf https://example.com --filing-copy --stamp-position bottom -o ./exhibits/`;
 
 function fatal(msg: string): never {
   process.stderr.write(`webpage2pdf: ${msg}\n`);
@@ -66,6 +70,7 @@ async function main(): Promise<void> {
   let timeoutMs = 30000;
   let jsonMode = false;
   let filingCopy = false;
+  let stampPosition: 'top' | 'bottom' | undefined;
 
   for (let i = 0; i < args.length; i++) {
     const a = args[i] ?? '';
@@ -94,6 +99,10 @@ async function main(): Promise<void> {
       jsonMode = true;
     } else if (a === '--filing-copy') {
       filingCopy = true;
+    } else if (a === '--stamp-position') {
+      const p = (args[++i] || '').toLowerCase();
+      if (p !== 'top' && p !== 'bottom') fatal('--stamp-position must be top or bottom');
+      stampPosition = p;
     } else if (a.startsWith('-')) {
       fatal(`unknown option: ${a}`);
     } else if (!url) {
@@ -104,6 +113,7 @@ async function main(): Promise<void> {
   }
 
   if (!url) fatal('provide a URL to render');
+  if (stampPosition && !filingCopy) fatal('--stamp-position places the stamp of a filing copy: add --filing-copy');
 
   const outFile = resolveSafePdfOutputPath(outputPath, url);
   const res = await renderUrlHeadless(url, {
@@ -113,7 +123,9 @@ async function main(): Promise<void> {
     printBackground,
     displayHeaderFooter,
     timeoutMs,
-    ...(filingCopy ? { filingCopy: true, producer: { name: 'webpage2pdf-mcp CLI', version: getVersion() } } : {}),
+    ...(filingCopy
+      ? { filingCopy: true, filingStampPosition: stampPosition ?? 'top', producer: { name: 'webpage2pdf-mcp CLI', version: getVersion() } }
+      : {}),
   });
 
   if (filingCopy) {
@@ -127,6 +139,7 @@ async function main(): Promise<void> {
             record_path: out.recordPath,
             sha256: out.record.pdf.sha256,
             captured: out.record.capturedAt,
+            stamp_position: out.record.stamp.position,
             url: res.url,
             title: res.title,
             size_bytes: res.sizeBytes,
