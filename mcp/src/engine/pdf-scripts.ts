@@ -622,3 +622,29 @@ export function computePdfPrintParams(config: PdfPrintConfig = {}): ComputedPdfP
 
   return { paper, landscape, viewportWidth, paperWidth, paperHeight, scale, printToPdfParams };
 }
+
+/**
+ * Machine-translation markers in the live page (Chrome translate classes, Google Translate elements, DeepL markers).
+ * Evaluates to a JSON string {"detected":boolean,"how":string}, so it comes back by value through any CDP client.
+ * A marker seen is not proof of a translation, and none seen is not proof of none: the filing copy states which.
+ */
+export const SCRIPT_DETECT_TRANSLATION = `(function(){
+  function out(d, how){ return JSON.stringify({ detected: d, how: how }); }
+  try {
+    var html = document.documentElement;
+    if (html.classList.contains('translated-ltr') || html.classList.contains('translated-rtl')) return out(true, 'class translated-ltr/rtl on <html>');
+    if (html.getAttribute('translated-ltr') !== null || html.getAttribute('translated-rtl') !== null) return out(true, 'attribute translated-ltr/rtl on <html>');
+    if (document.getElementById('google_translate_element') || document.getElementById('goog-gt-tt') || document.querySelector('.goog-te-banner-frame')) return out(true, 'Google Translate element');
+    if (document.querySelector('link[href*="translate.googleapis.com"]')) return out(true, 'translate.googleapis.com stylesheet');
+    var deeplSel = ['[id*="deepl"]', '[class*="deepl"]', 'iframe[src*="deepl"]', '[data-deepl]', '[data-testid*="deepl"]'];
+    for (var i = 0; i < deeplSel.length; i++) { try { if (document.querySelector(deeplSel[i])) return out(true, 'DeepL marker ' + deeplSel[i]); } catch (e) {} }
+    if (window.__deepl || window.deepl || window.DeepL) return out(true, 'DeepL global');
+    for (var j = 0; j < html.attributes.length; j++) {
+      var a = html.attributes[j];
+      if (a.name.toLowerCase().indexOf('deepl') >= 0 || String(a.value).toLowerCase().indexOf('deepl') >= 0) return out(true, 'DeepL attribute on <html>');
+    }
+    return out(false, 'no Chrome, Google or DeepL translation marker in the page');
+  } catch (e) {
+    return out(false, 'translation check failed: ' + (e && e.message ? e.message : String(e)));
+  }
+})()`;

@@ -1,3 +1,4 @@
+import type { FilingRecord } from '../engine/filing-copy.js';
 import type { PaperFormat } from '../engine/pdf-scripts.js';
 
 export const BRIDGE_PROTOCOL = 'webpage2pdf-bridge/1';
@@ -23,6 +24,8 @@ export interface BridgeRenderOptions {
   printBackground: boolean;
   displayHeaderFooter: boolean;
   timeoutMs: number;
+  /** KW-001: make a filing copy; the extension then returns `filing`, its record. */
+  filingCopy?: boolean;
 }
 
 export interface BridgeRenderParams {
@@ -41,6 +44,8 @@ export interface BridgeRenderResult {
   landscape: boolean;
   viewportWidth: number;
   source: 'extension-url' | 'extension-active-tab';
+  /** Present when a filing copy was asked for and made (not yet checked by the server). */
+  filing?: FilingRecord;
 }
 
 // --- Extension -> Server ---
@@ -76,6 +81,7 @@ export interface RenderResultMessage {
   landscape: boolean;
   viewportWidth: number;
   source: 'extension-url' | 'extension-active-tab';
+  filing?: unknown;
 }
 
 export type BridgeErrorCode =

@@ -50,11 +50,23 @@ There is no CI yet. Run both sets of checks below before every push.
 
 The tests start a local Chrome or Edge for the headless render. If none is found, set `WEBPAGE2PDF_CHROME_PATH`.
 
+**Filing copy acceptance** (`mcp/tests/filing-copy.test.ts`): `npm test` prints the crafted hostile pages and checks
+every page. Two variables add more:
+- `WEBPAGE2PDF_REAL_PAGES=1` adds three real public pages.
+- `WEBPAGE2PDF_ACCEPTANCE_OUT=<dir>` writes each PDF with its `.record.json`. A classic PDF paired with a filing
+  record is written as `nc-*`: the negative control.
+
+Then run `python mcp/scripts/filing_copy_readback.py <dir>` (needs PyMuPDF and NumPy). It reads each PDF as a reader
+sees it and prints OK or FAIL per page, then `VERDICT: OK` only if every copy passes and every `nc-*` fails.
+
 `.mcp.json` starts `mcp/dist/index.js`, which exists only after `npm run build` in `mcp/`.
 
 ## Hard rules
 
-- The PDF text layer comes only from `Page.printToPDF`, never from a canvas or a screenshot.
+- The PDF text layer comes only from `Page.printToPDF`, never from a canvas or a screenshot. One addition: a filing
+  copy (`mcp/src/engine/filing-copy.ts`) has its stamp drawn by pdf-lib in bands outside the printed page. The stamp
+  is the address, the capture time, "page N of M" and, on page 1, what the PDF is. The page's own text still comes
+  only from `Page.printToPDF`.
 - This repository is public. Never commit:
   - secrets or tokens, including the bridge key;
   - personal data;

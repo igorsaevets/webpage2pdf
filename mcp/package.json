@@ -1,6 +1,6 @@
 {
   "name": "webpage2pdf-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "mcpName": "io.github.igorsaevets/webpage2pdf-mcp",
   "description": "MCP server and CLI for AI agents to convert any webpage into a crisp 1920px desktop PDF with selectable vector text via Agent Bridge or local headless Chrome.",
   "type": "module",
@@ -33,6 +33,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.0.0",
+    "pdf-lib": "1.17.1",
     "puppeteer-core": "^24.43.1",
     "ws": "^8.18.0",
     "zod": "^4.0.0"

@@ -21,11 +21,13 @@ description: Render any webpage or the user's active browser tab to a crisp 1920
 | `print_background` | `true` | Set `false` for ink-saving printouts on bright sites. |
 | `display_header_footer` | `true` | Set `false` to omit the source URL footer. |
 | `timeout_ms` | `30000` | Increase up to `120000` for slow dashboards or heavy media pages. |
+| `filing_copy` | `false` | Set `true` when the PDF will be filed as evidence or an exhibit. Every page is stamped with the address, the capture time and "page N of M"; page 1 says what the PDF is. The result adds `record_path` (a `.record.json` beside the PDF), `sha256` and `captured`. `display_header_footer` is ignored. |
 
 ## Choosing the Right Mode
 
 - **Public URL, no cookies needed:** call `webpage_to_pdf(url="...")`. If Agent Bridge is connected, it renders in the user's real Chrome background tab; otherwise it falls back seamlessly to local headless Chrome/Edge/Brave.
 - **User says "save this page / current tab / signed-in dashboard / translated page":** call `webpage_to_pdf(active_tab=true)` (never reloads the page).
+- **The PDF is evidence: an exhibit, a court or agency filing, proof of what a page said on a date:** add `filing_copy=true`. Keep the `.record.json` with the PDF; its SHA-256 identifies the exact file.
 - **Behind login wall via `url` without Agent Bridge:** instruct the user to open the webpage2pdf Chrome extension popup, turn on **AI Agent Bridge**, click **Copy key**, set `WEBPAGE2PDF_BRIDGE_KEY` in their MCP client config, and restart the MCP client.
 - **Need to read text out of the generated PDF?** Pair with `pdfplumber` / `pypdf` or another PDF reader on the returned `file_path`.
 

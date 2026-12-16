@@ -1,8 +1,20 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import puppeteer, { type HTTPRequest } from 'puppeteer-core';
+import puppeteer, { type HTTPRequest, type Page } from 'puppeteer-core';
 import { validatePublicWebUrl, validatePublicWebUrlSync } from '../security/ssrf.js';
 import {
+  buildFilingRecord,
+  buildFilingStatement,
+  computeFilingLayout,
+  filingPrintParams,
+  formatCaptureTime,
+  makeFilingCopy,
+  type FilingContext,
+  type FilingRecord,
+  type FilingSession,
+} from './filing-copy.js';
+import {
+  SCRIPT_DETECT_TRANSLATION,
   SCRIPT_EXPAND_HIDDEN,
   SCRIPT_FORCE_LAZY,
   SCRIPT_POLL_IMAGES,
@@ -25,6 +37,11 @@ export interface HeadlessRenderOptions {
   printBackground: boolean;
   displayHeaderFooter: boolean;
   timeoutMs: number;
+  /** KW-001: print a filing copy - the address, capture time and "page N of M" stamped on every page in a band the
+   * page cannot reach, the bottom band left empty for the exhibit label, page 1 saying what the PDF is. */
+  filingCopy?: boolean;
+  /** Who prints, for the filing copy's page-1 statement and record. */
+  producer?: { name: string; version: string };
 }
 
 export interface HeadlessRenderResult {
@@ -36,6 +53,18 @@ export interface HeadlessRenderResult {
   paper: PaperFormat;
   landscape: boolean;
   viewportWidth: number;
+  /** Present for a filing copy: how it was made (the caller adds the file name and writes it beside the PDF). */
+  filing?: FilingRecord;
+}
+
+/** What the caller knows about a page it has loaded. */
+export interface LoadedPageMeta {
+  requestedUrl: string;
+  finalUrl: string;
+  title: string;
+  /** Browser product and version, e.g. 'HeadlessChrome/158.0.8127.108'. */
+  browser: string;
+  session: FilingSession;
 }
 
 export function findLocalChromeExecutable(): string | null {
@@ -152,50 +181,76 @@ export async function renderUrlHeadless(rawUrl: string, opts: HeadlessRenderOpti
     }
     const finalUrl = landedUrl && landedUrl !== 'about:blank' ? landedUrl : safeUrl;
     const title = await page.title().catch(() => '');
+    const browserVersion = await browser.version().catch(() => 'an unidentified Chromium browser');
 
-    const client = await page.target().createCDPSession();
-    const cdpEval = async (expr: string, awaitPromise = false): Promise<unknown> => {
-      const res = await client.send('Runtime.evaluate', { expression: expr, awaitPromise, returnByValue: true });
-      return (res as { result?: { value?: unknown } })?.result?.value;
-    };
-
-    await client.send('Emulation.setEmulatedMedia', { media: 'screen' });
-    await client.send('Emulation.setDeviceMetricsOverride', {
-      width: opts.viewportWidth,
-      height: 1080,
-      deviceScaleFactor: 1,
-      mobile: false,
+    return await printLoadedPage(page, opts, {
+      requestedUrl: safeUrl,
+      finalUrl,
+      title,
+      browser: browserVersion,
+      session: 'fresh-headless-profile',
     });
-    await cdpEval('window.dispatchEvent(new Event("resize"))');
-    await sleep(500);
+  } finally {
+    await browser.close().catch(() => undefined);
+  }
+}
 
-    await cdpEval(SCRIPT_FORCE_LAZY);
-    await cdpEval(SCRIPT_PRELOAD_BG);
-    await cdpEval(SCRIPT_EXPAND_HIDDEN);
-    await sleep(200);
-    await cdpEval(SCRIPT_SCROLL_STAGED, true);
-    await sleep(600);
-    await cdpEval(SCRIPT_SCROLL_BOUNCE, true);
-    await sleep(400);
-    await cdpEval(SCRIPT_RESTORE_SLIDERS);
+/**
+ * Prepare a page that is already loaded (lazy images, sliders, fixed layers) and print it: the classic PDF, or with
+ * opts.filingCopy the filing copy. Navigation and the SSRF guard stay with the caller (renderUrlHeadless); the
+ * tests call this directly on local crafted pages.
+ */
+export async function printLoadedPage(page: Page, opts: HeadlessRenderOptions, meta: LoadedPageMeta): Promise<HeadlessRenderResult> {
+  const client = await page.target().createCDPSession();
+  const cdpEval = async (expr: string, awaitPromise = false): Promise<unknown> => {
+    const res = await client.send('Runtime.evaluate', { expression: expr, awaitPromise, returnByValue: true });
+    return (res as { result?: { value?: unknown } })?.result?.value;
+  };
 
-    try {
-      await cdpEval('document.fonts ? document.fonts.ready.then(function(){return true}) : Promise.resolve(true)', true);
-    } catch {}
+  let pageLoadedAt: string | null = null;
+  if (opts.filingCopy) {
+    const origin = await cdpEval('performance.timeOrigin').catch(() => undefined);
+    if (typeof origin === 'number' && Number.isFinite(origin)) pageLoadedAt = new Date(Math.round(origin)).toISOString();
+  }
 
-    await cdpEval(SCRIPT_POLL_IMAGES, true);
-    await sleep(200);
-    await cdpEval('window.scrollTo(0, 0)');
-    await cdpEval(SCRIPT_PREPARE_PRINT_LAYOUT);
-    await sleep(100);
+  await client.send('Emulation.setEmulatedMedia', { media: 'screen' });
+  await client.send('Emulation.setDeviceMetricsOverride', {
+    width: opts.viewportWidth,
+    height: 1080,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await cdpEval('window.dispatchEvent(new Event("resize"))');
+  await sleep(500);
 
+  await cdpEval(SCRIPT_FORCE_LAZY);
+  await cdpEval(SCRIPT_PRELOAD_BG);
+  await cdpEval(SCRIPT_EXPAND_HIDDEN);
+  await sleep(200);
+  await cdpEval(SCRIPT_SCROLL_STAGED, true);
+  await sleep(600);
+  await cdpEval(SCRIPT_SCROLL_BOUNCE, true);
+  await sleep(400);
+  await cdpEval(SCRIPT_RESTORE_SLIDERS);
+
+  try {
+    await cdpEval('document.fonts ? document.fonts.ready.then(function(){return true}) : Promise.resolve(true)', true);
+  } catch {}
+
+  await cdpEval(SCRIPT_POLL_IMAGES, true);
+  await sleep(200);
+  await cdpEval('window.scrollTo(0, 0)');
+  await cdpEval(SCRIPT_PREPARE_PRINT_LAYOUT);
+  await sleep(100);
+
+  if (!opts.filingCopy) {
     const computed = computePdfPrintParams({
       paper: opts.paper,
       landscape: opts.landscape,
       viewportWidth: opts.viewportWidth,
       printBackground: opts.printBackground,
       displayHeaderFooter: opts.displayHeaderFooter,
-      sourceUrl: finalUrl,
+      sourceUrl: meta.finalUrl,
     });
 
     const pdf = (await client.send('Page.printToPDF', computed.printToPdfParams)) as { data: string };
@@ -210,15 +265,76 @@ export async function renderUrlHeadless(rawUrl: string, opts: HeadlessRenderOpti
 
     return {
       pdfBase64: pdf.data,
-      url: finalUrl,
-      title,
+      url: meta.finalUrl,
+      title: meta.title,
       sizeBytes: verification.sizeBytes,
       pageCount: verification.pageCount,
       paper: computed.paper,
       landscape: computed.landscape,
       viewportWidth: computed.viewportWidth,
     };
-  } finally {
-    await browser.close().catch(() => undefined);
   }
+
+  let translation: FilingContext['translation'] = { detected: false, how: 'translation check failed: no result' };
+  try {
+    const raw = await cdpEval(SCRIPT_DETECT_TRANSLATION);
+    if (typeof raw === 'string') {
+      const t = JSON.parse(raw) as { detected?: unknown; how?: unknown };
+      translation = { detected: t.detected === true, how: String(t.how ?? '') };
+    }
+  } catch {}
+  const ctx: FilingContext = {
+    producer: opts.producer ?? { name: 'webpage2pdf-mcp', version: 'unknown' },
+    browser: meta.browser,
+    session: meta.session,
+    translation,
+  };
+  const captured = formatCaptureTime(new Date());
+  const text = { url: meta.finalUrl, readLine: captured.readLine, statement: buildFilingStatement(ctx) };
+  const layout = computeFilingLayout({ paper: opts.paper, landscape: opts.landscape, viewportWidth: opts.viewportWidth, text });
+
+  // Page scripts are paused for the print call only: no beforeprint handler can rewrite the page as it is printed.
+  let printed: { data: string };
+  await client.send('Emulation.setScriptExecutionDisabled', { value: true });
+  try {
+    printed = (await client.send('Page.printToPDF', filingPrintParams(layout, opts.printBackground))) as { data: string };
+  } finally {
+    await client.send('Emulation.setScriptExecutionDisabled', { value: false }).catch(() => undefined);
+  }
+
+  await cdpEval(SCRIPT_RESTORE_PRINT_LAYOUT).catch(() => undefined);
+  await cdpEval(SCRIPT_RESTORE_DETAILS).catch(() => undefined);
+
+  const verification = verifyPdfData(printed.data);
+  if (!verification.ok) {
+    throw new Error(`PDF verification failed: ${verification.reason}`);
+  }
+
+  const made = await makeFilingCopy(printed.data, layout, text);
+  const record = buildFilingRecord({
+    url: meta.finalUrl,
+    requestedUrl: meta.requestedUrl,
+    title: meta.title,
+    captured,
+    pageLoadedAt,
+    file: null,
+    sha256: made.sha256,
+    bytes: made.bytes.length,
+    pages: made.pageCount,
+    layout,
+    ctx,
+    text,
+  });
+
+  return {
+    pdfBase64: Buffer.from(made.bytes).toString('base64'),
+    url: meta.finalUrl,
+    title: meta.title,
+    sizeBytes: made.bytes.length,
+    pageCount: made.pageCount,
+    paper: layout.paper,
+    landscape: layout.landscape,
+    viewportWidth: layout.viewportWidth,
+    filing: record,
+  };
 }

@@ -366,6 +366,7 @@ export class BridgeServer {
           landscape: Boolean(msg.landscape),
           viewportWidth: typeof msg.viewportWidth === 'number' ? msg.viewportWidth : 1920,
           source: msg.source === 'extension-active-tab' ? 'extension-active-tab' : 'extension-url',
+          ...(msg.filing && typeof msg.filing === 'object' ? { filing: msg.filing as BridgeRenderResult['filing'] } : {}),
         });
         return;
       }

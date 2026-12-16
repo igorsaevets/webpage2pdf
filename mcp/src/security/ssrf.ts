@@ -150,8 +150,10 @@ export async function validatePublicWebUrl(
   return res;
 }
 
-export function resolveSafePdfOutputPath(rawOutputPath: string | undefined, sourceUrl: string): string {
-  const date = new Date().toISOString().slice(0, 10);
+export function resolveSafePdfOutputPath(rawOutputPath: string | undefined, sourceUrl: string, nameStamp?: string): string {
+  // nameStamp: a filing copy passes its local capture time (YYYY-MM-DD_HHMMSS), so two copies of one page made on the
+  // same day never overwrite each other.
+  const date = nameStamp && /^[0-9_-]{8,24}$/.test(nameStamp) ? nameStamp : new Date().toISOString().slice(0, 10);
   const base = urlToSafeBase(sourceUrl || 'page');
 
   if (!rawOutputPath || !rawOutputPath.trim()) {

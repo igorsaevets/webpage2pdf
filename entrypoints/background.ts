@@ -11,11 +11,26 @@ import {
   SCRIPT_RESTORE_SLIDERS,
   SCRIPT_SCROLL_BOUNCE,
   SCRIPT_SCROLL_STAGED,
+  SCRIPT_DETECT_TRANSLATION,
   computePdfPrintParams,
   urlToSafeBase as sharedUrlToSafeBase,
   verifyPdfData,
   type PaperFormat,
 } from '../mcp/src/engine/pdf-scripts';
+import {
+  buildFilingRecord,
+  buildFilingStatement,
+  bytesToBase64,
+  computeFilingLayout,
+  filingNameStamp,
+  filingPrintParams,
+  filingRecordNameFor,
+  formatCaptureTime,
+  makeFilingCopy,
+  type FilingContext,
+  type FilingLayout,
+  type FilingRecord,
+} from '../mcp/src/engine/filing-copy';
 import {
   BridgeActionError,
   BridgeManager,
@@ -97,7 +112,10 @@ export default defineBackground(() => {
       printBackground: req.options?.printBackground !== false,
       displayHeaderFooter: req.options?.displayHeaderFooter !== false,
       timeoutMs: Math.max(5000, Math.min(120000, Number(req.options?.timeoutMs) || 30000)),
+      filingCopy: req.options?.filingCopy === true,
     };
+    const nameFor = (u: string, filing?: FilingRecord): string =>
+      `${sharedUrlToSafeBase(u)}-${filing ? filingNameStamp(filing) : new Date().toISOString().slice(0, 10)}.pdf`;
 
     if (req.target.mode === 'active_tab') {
       let [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
@@ -122,21 +140,21 @@ export default defineBackground(() => {
       await showToast(tab.id, `🤖 webpage2pdf: ${genMsg}`, 'info');
 
       try {
-        const rendered = await renderTabToPdf(tab.id, tabUrl, { ...opts, isBackgroundTab: false });
+        const rendered = await renderTabToPdf(tab.id, tabUrl, { ...opts, isBackgroundTab: false, requestedUrl: tabUrl });
         setBadge('✓', '#10b981', 3000);
         await showToast(tab.id, '✓ PDF captured for AI agent', 'success');
-        const date = new Date().toISOString().slice(0, 10);
         return {
           pdfBase64: rendered.base64,
           url: tabUrl,
           title: rendered.title || tab.title || '',
-          suggestedFilename: `${sharedUrlToSafeBase(tabUrl)}-${date}.pdf`,
+          suggestedFilename: nameFor(tabUrl, rendered.filing),
           sizeBytes: rendered.verification.sizeBytes,
           pageCount: rendered.verification.pageCount,
           paper: rendered.paper,
           landscape: rendered.landscape,
           viewportWidth: rendered.viewportWidth,
           source: 'extension-active-tab',
+          ...(rendered.filing ? { filing: rendered.filing } : {}),
         };
       } catch (e: any) {
         setBadge('ERR', '#ef4444', 3500);
@@ -171,19 +189,19 @@ export default defineBackground(() => {
         throw new BridgeActionError('RESTRICTED_URL', `Redirected to refused URL: ${postRefusal}`);
       }
 
-      const rendered = await renderTabToPdf(bgTabId, landedUrl, { ...opts, isBackgroundTab: true });
-      const date = new Date().toISOString().slice(0, 10);
+      const rendered = await renderTabToPdf(bgTabId, landedUrl, { ...opts, isBackgroundTab: true, requestedUrl: reqUrl });
       return {
         pdfBase64: rendered.base64,
         url: landedUrl,
         title: rendered.title || tab.title || '',
-        suggestedFilename: `${sharedUrlToSafeBase(landedUrl)}-${date}.pdf`,
+        suggestedFilename: nameFor(landedUrl, rendered.filing),
         sizeBytes: rendered.verification.sizeBytes,
         pageCount: rendered.verification.pageCount,
         paper: rendered.paper,
         landscape: rendered.landscape,
         viewportWidth: rendered.viewportWidth,
         source: 'extension-url',
+        ...(rendered.filing ? { filing: rendered.filing } : {}),
       };
     } finally {
       busyTabs.delete(bgTabId);
@@ -429,19 +447,19 @@ export default defineBackground(() => {
   // ── Types & Settings ──────────────────────────────────────────────
   type Paper = 'a4' | 'letter';
   type SaveMode = 'ask' | 'downloads' | 'custom';
-  interface Settings { paper: Paper; saveMode: SaveMode; customDir: string; customPath: string; }
-  const DEFAULTS: Settings = { paper: 'a4', saveMode: 'ask', customDir: '', customPath: '' };
+  interface Settings { paper: Paper; saveMode: SaveMode; customDir: string; customPath: string; filingCopy: boolean; }
+  const DEFAULTS: Settings = { paper: 'a4', saveMode: 'ask', customDir: '', customPath: '', filingCopy: false };
 
   async function getSettings(): Promise<Settings> {
     try {
-      const raw: any = await chrome.storage.sync.get({ paper: 'a4', saveMode: 'ask', customDir: '', customPath: '', saveModeOld: undefined });
+      const raw: any = await chrome.storage.sync.get({ paper: 'a4', saveMode: 'ask', customDir: '', customPath: '', filingCopy: false, saveModeOld: undefined });
       let sm: string = raw.saveMode ?? (raw.saveModeOld === 'auto' ? 'downloads' : 'ask');
       if (sm === 'auto') sm = 'downloads';
       const paper = raw.paper === 'letter' ? 'letter' : 'a4';
       const saveMode: SaveMode = sm === 'custom' ? 'custom' : sm === 'downloads' ? 'downloads' : 'ask';
       const customDir = typeof raw.customDir === 'string' ? raw.customDir.trim() : '';
       const customPath = typeof raw.customPath === 'string' ? raw.customPath.trim() : '';
-      return { paper, saveMode, customDir, customPath };
+      return { paper, saveMode, customDir, customPath, filingCopy: raw.filingCopy === true };
     } catch { return DEFAULTS; }
   }
 
@@ -455,8 +473,9 @@ export default defineBackground(() => {
     return safe.join('/');
   }
 
-  function buildFilename(sourceUrl: string, settings: Settings): string {
-    const date = new Date().toISOString().slice(0, 10);
+  function buildFilename(sourceUrl: string, settings: Settings, nameStamp?: string): string {
+    // nameStamp: a filing copy's local capture time (YYYY-MM-DD_HHMMSS), so copies made the same day do not collide.
+    const date = nameStamp ?? new Date().toISOString().slice(0, 10);
     const base = sharedUrlToSafeBase(sourceUrl);
     const file = `${base}-${date}.pdf`;
     if (settings.saveMode === 'downloads' && settings.customDir) {
@@ -471,8 +490,8 @@ export default defineBackground(() => {
   }
 
   // ── Download helpers ──────────────────────────────────────────────
-  async function downloadViaDataUrlOrBlob(base64: string, filename: string, saveAs: boolean): Promise<number> {
-    const dataUrl = `data:application/pdf;base64,${base64}`;
+  async function downloadViaDataUrlOrBlob(base64: string, filename: string, saveAs: boolean, mime = 'application/pdf'): Promise<number> {
+    const dataUrl = `data:${mime};base64,${base64}`;
     try {
       const id = await downloadsDownload({ url: dataUrl, filename, saveAs });
       return id;
@@ -481,7 +500,7 @@ export default defineBackground(() => {
     }
     try {
       const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
-      const blob = new Blob([bytes], { type: 'application/pdf' });
+      const blob = new Blob([bytes], { type: mime });
       const blobUrl = URL.createObjectURL(blob);
       try {
         const id = await downloadsDownload({ url: blobUrl, filename, saveAs });
@@ -557,6 +576,57 @@ export default defineBackground(() => {
     } catch { return false; }
   }
 
+  // ── KW-001: filing copy ───────────────────────────────────────────
+  async function browserVersionString(): Promise<string> {
+    try {
+      const uad: any = (navigator as any).userAgentData;
+      if (uad?.getHighEntropyValues) {
+        const hv: any = await uad.getHighEntropyValues(['fullVersionList']);
+        const list: Array<{ brand: string; version: string }> = Array.isArray(hv?.fullVersionList) ? hv.fullVersionList : [];
+        const pick = list.find((b) => !/not.?a.?brand|chromium/i.test(b.brand)) ?? list.find((b) => /chromium/i.test(b.brand));
+        if (pick) return `${pick.brand} ${pick.version}`;
+      }
+    } catch {}
+    const m = /Chrome\/([\d.]+)/.exec(navigator.userAgent);
+    return m ? `Chrome ${m[1]}` : 'a Chromium-based browser';
+  }
+
+  /** Print the prepared tab as the unstamped base of a filing copy. Page scripts are paused for the print call only,
+   * so no beforeprint handler can rewrite the page while it is printed. */
+  async function printFilingBase(
+    debuggee: chrome.debugger.Debuggee,
+    p: { sourceUrl: string; paper: PaperFormat; landscape: boolean; printBackground: boolean; viewportWidth: number },
+  ) {
+    let translation: FilingContext['translation'] = { detected: false, how: 'translation check failed: no result' };
+    try {
+      const raw = (await cdpEval(debuggee, SCRIPT_DETECT_TRANSLATION))?.result?.value;
+      if (typeof raw === 'string') {
+        const t = JSON.parse(raw);
+        translation = { detected: t?.detected === true, how: String(t?.how ?? '') };
+      }
+    } catch {}
+    const ctx: FilingContext = {
+      producer: { name: 'the webpage2pdf extension', version: chrome.runtime.getManifest().version },
+      browser: await browserVersionString(),
+      session: 'own-profile',
+      translation,
+    };
+    const captured = formatCaptureTime(new Date());
+    const text = { url: p.sourceUrl, readLine: captured.readLine, statement: buildFilingStatement(ctx) };
+    const layout: FilingLayout = computeFilingLayout({ paper: p.paper, landscape: p.landscape, viewportWidth: p.viewportWidth, text });
+    let printed: any;
+    await chrome.debugger.sendCommand(debuggee, 'Emulation.setScriptExecutionDisabled', { value: true });
+    try {
+      printed = await chrome.debugger.sendCommand(debuggee, 'Page.printToPDF', filingPrintParams(layout, p.printBackground));
+    } finally {
+      try { await chrome.debugger.sendCommand(debuggee, 'Emulation.setScriptExecutionDisabled', { value: false }); } catch {}
+    }
+    if (typeof printed?.data !== 'string') throw new Error('Page.printToPDF returned no data');
+    const check = verifyPdfData(printed.data);
+    if (!check.ok) throw new Error(`PDF verification failed: ${check.reason}`);
+    return { printedBase64: printed.data as string, layout, text, ctx, captured };
+  }
+
   // ── Core: renderTabToPdf + generatePdf ──────────────────────────
   async function renderTabToPdf(
     targetTabId: number,
@@ -568,6 +638,10 @@ export default defineBackground(() => {
       printBackground: boolean;
       displayHeaderFooter: boolean;
       isBackgroundTab?: boolean;
+      /** KW-001: stamp a filing copy and return its record. */
+      filingCopy?: boolean;
+      /** The address that was asked for, when the tab may have been redirected (the record states both). */
+      requestedUrl?: string;
     },
   ) {
     const debuggee = { tabId: targetTabId };
@@ -576,6 +650,12 @@ export default defineBackground(() => {
     try {
       await chrome.debugger.attach(debuggee, '1.3');
       attached = true;
+
+      let pageLoadedAt: string | null = null;
+      if (opts.filingCopy) {
+        const origin = (await cdpEval(debuggee, 'performance.timeOrigin'))?.result?.value;
+        if (typeof origin === 'number' && Number.isFinite(origin)) pageLoadedAt = new Date(Math.round(origin)).toISOString();
+      }
 
       if (opts.isBackgroundTab) {
         await cdpTry(debuggee, 'Page.setWebLifecycleState', { state: 'active' });
@@ -638,6 +718,54 @@ export default defineBackground(() => {
       // ⑩ Prepare print layout (hide toast/off-canvas/bottom widgets, unstick headers, contain horizontal overflow)
       await cdpEval(debuggee, SCRIPT_PREPARE_PRINT_LAYOUT);
       await sleep(100);
+
+      if (opts.filingCopy) {
+        const base = await printFilingBase(debuggee, {
+          sourceUrl,
+          paper: opts.paper,
+          landscape: opts.landscape,
+          printBackground: opts.printBackground,
+          viewportWidth,
+        });
+        if (!opts.isBackgroundTab) {
+          await cdpEval(debuggee, SCRIPT_RESTORE_PRINT_LAYOUT);
+          await cdpEval(debuggee, SCRIPT_RESTORE_DETAILS);
+          await cdpEval(debuggee, 'window.scrollTo(0, window.__w2pScrollY || 0); delete window.__w2pScrollY');
+        } else {
+          await cdpEval(debuggee, SCRIPT_REMOVE_RAF_SHIM);
+        }
+        // Stamp, self-check (fail closed) and hash: the same engine code as the MCP server.
+        const made = await makeFilingCopy(base.printedBase64, base.layout, base.text);
+        const record = buildFilingRecord({
+          url: sourceUrl,
+          requestedUrl: opts.requestedUrl ?? sourceUrl,
+          title,
+          captured: base.captured,
+          pageLoadedAt,
+          file: null,
+          sha256: made.sha256,
+          bytes: made.bytes.length,
+          pages: made.pageCount,
+          layout: base.layout,
+          ctx: base.ctx,
+          text: base.text,
+        });
+        const stampedBase64 = bytesToBase64(made.bytes);
+        const stampedCheck = verifyPdfData(stampedBase64);
+        if (!stampedCheck.ok) throw new Error(`PDF verification failed: ${stampedCheck.reason}`);
+        return {
+          base64: stampedBase64,
+          title,
+          verification: stampedCheck,
+          paper: base.layout.paper,
+          landscape: base.layout.landscape,
+          viewportWidth: base.layout.viewportWidth,
+          paperWidth: base.layout.widthPt / 72,
+          paperHeight: base.layout.heightPt / 72,
+          scale: base.layout.scale,
+          filing: record,
+        };
+      }
 
       const computed = computePdfPrintParams({
         paper: opts.paper,
@@ -719,23 +847,35 @@ export default defineBackground(() => {
         printBackground: true,
         displayHeaderFooter: true,
         isBackgroundTab: false,
+        filingCopy: settings.filingCopy,
       });
 
       const base64 = rendered.base64;
       const verification = rendered.verification;
+      const filing = rendered.filing;
+      const nameStamp = filing ? filingNameStamp(filing) : undefined;
+      // The record of a filing copy names the PDF it describes and lies beside it.
+      const recordBase64 = (pdfName: string): string => {
+        const full: FilingRecord = { ...filing!, pdf: { ...filing!.pdf, file: pdfName.split('/').pop() || pdfName } };
+        return bytesToBase64(new TextEncoder().encode(`${JSON.stringify(full, null, 2)}\n`));
+      };
 
       // ── Save ──
-      const filenameOnly = buildFilename(sourceUrl, { ...settings, customDir: settings.saveMode === 'downloads' ? settings.customDir : '' });
+      const filenameOnly = buildFilename(sourceUrl, { ...settings, customDir: settings.saveMode === 'downloads' ? settings.customDir : '' }, nameStamp);
 
       if (settings.saveMode === 'custom' && settings.customPath) {
         const abs = settings.customPath.trim();
         if (isAbsolutePath(abs)) {
           const ok = await trySaveViaNativeHost(abs, filenameOnly, base64);
           if (ok) {
+            if (filing && !(await trySaveViaNativeHost(abs, filingRecordNameFor(filenameOnly), recordBase64(filenameOnly)))) {
+              throw new Error('The filing copy was saved, but its record could not be written beside it');
+            }
             return { filename: abs.replace(/[\\/]+$/, '') + '\\' + filenameOnly, downloadId: -1, paper: settings.paper, via: 'native', verification };
           } else {
             console.warn('[webpage2pdf] native host unavailable, falling back to Downloads');
             const fallback = await downloadViaDataUrlOrBlob(base64, filenameOnly, false);
+            if (filing) await downloadViaDataUrlOrBlob(recordBase64(filenameOnly), filingRecordNameFor(filenameOnly), false, 'application/json');
             return { filename: filenameOnly + ' (fallback: native host not installed)', downloadId: fallback, paper: settings.paper, warning: 'native_host_missing', verification };
           }
         } else {
@@ -744,7 +884,7 @@ export default defineBackground(() => {
       }
 
       const saveAs = settings.saveMode === 'ask';
-      const fname = buildFilename(sourceUrl, settings);
+      const fname = buildFilename(sourceUrl, settings, nameStamp);
       console.log('[webpage2pdf] downloading', {
         paper: settings.paper,
         paperWidth: rendered.paperWidth,
@@ -758,6 +898,10 @@ export default defineBackground(() => {
       });
       const downloadId = await downloadViaDataUrlOrBlob(base64, fname, saveAs);
       console.log('[webpage2pdf] download started id', downloadId, fname);
+      if (filing) {
+        // Same save mode as the PDF: with "ask", the dialog opens in the folder just chosen for the PDF.
+        await downloadViaDataUrlOrBlob(recordBase64(fname), filingRecordNameFor(fname), saveAs, 'application/json');
+      }
       return { filename: fname, downloadId, paper: settings.paper, saveMode: settings.saveMode, verification };
     } catch (e) {
       console.error('[webpage2pdf] generatePdf error', e);

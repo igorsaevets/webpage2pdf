@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { renderUrlHeadless } from './engine/headless.js';
 import type { PaperFormat } from './engine/pdf-scripts.js';
 import { resolveSafePdfOutputPath } from './security/ssrf.js';
+import { writeFilingCopy } from './tools/filing-output.js';
 
 const HELP = `webpage2pdf — save any webpage as a crisp desktop PDF with selectable text
 
@@ -16,6 +17,10 @@ Options:
   --width <px>           Desktop viewport width 1024..3840 (default: 1920)
   --no-bg                Disable CSS background graphics
   --no-footer            Omit the source URL footer
+  --filing-copy          Make a filing copy for use as an exhibit: the web address, capture time
+                         and "page N of M" stamped on every page where the page cannot reach them,
+                         the bottom margin left empty for the exhibit label, page 1 saying what the
+                         PDF is, and <name>.record.json (with the PDF's SHA-256) saved beside it
   --timeout <ms>         Timeout in milliseconds (default: 30000)
   --json                 Print machine-readable JSON result to stdout
   --version              Print version and exit
@@ -23,7 +28,8 @@ Options:
 
 Examples:
   webpage2pdf https://example.com -o ./example.pdf
-  webpage2pdf https://example.com --paper letter --landscape --width 1440`;
+  webpage2pdf https://example.com --paper letter --landscape --width 1440
+  webpage2pdf https://example.com --filing-copy -o ./exhibits/`;
 
 function fatal(msg: string): never {
   process.stderr.write(`webpage2pdf: ${msg}\n`);
@@ -33,9 +39,9 @@ function fatal(msg: string): never {
 function getVersion(): string {
   try {
     const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-    return pkg.version || '0.1.0';
+    return pkg.version || '0.0.0-unknown';
   } catch {
-    return '0.1.0';
+    return '0.0.0-unknown';
   }
 }
 
@@ -59,6 +65,7 @@ async function main(): Promise<void> {
   let displayHeaderFooter = true;
   let timeoutMs = 30000;
   let jsonMode = false;
+  let filingCopy = false;
 
   for (let i = 0; i < args.length; i++) {
     const a = args[i] ?? '';
@@ -85,6 +92,8 @@ async function main(): Promise<void> {
       timeoutMs = Math.round(n);
     } else if (a === '--json') {
       jsonMode = true;
+    } else if (a === '--filing-copy') {
+      filingCopy = true;
     } else if (a.startsWith('-')) {
       fatal(`unknown option: ${a}`);
     } else if (!url) {
@@ -104,7 +113,41 @@ async function main(): Promise<void> {
     printBackground,
     displayHeaderFooter,
     timeoutMs,
+    ...(filingCopy ? { filingCopy: true, producer: { name: 'webpage2pdf-mcp CLI', version: getVersion() } } : {}),
   });
+
+  if (filingCopy) {
+    if (!res.filing) fatal('the filing copy came back without its record');
+    const out = writeFilingCopy(outputPath, Buffer.from(res.pdfBase64, 'base64'), res.filing);
+    if (jsonMode) {
+      process.stdout.write(
+        JSON.stringify(
+          {
+            file_path: out.pdfPath,
+            record_path: out.recordPath,
+            sha256: out.record.pdf.sha256,
+            captured: out.record.capturedAt,
+            url: res.url,
+            title: res.title,
+            size_bytes: res.sizeBytes,
+            page_count: res.pageCount,
+            paper: res.paper,
+            landscape: res.landscape,
+            viewport_width: res.viewportWidth,
+          },
+          null,
+          2,
+        ) + '\n',
+      );
+    } else {
+      process.stdout.write(
+        `Saved filing copy ${out.pdfPath} (${res.sizeBytes} bytes, ${res.pageCount} pages)\n` +
+          `Record ${out.recordPath}\nSHA-256 ${out.record.pdf.sha256}\n`,
+      );
+    }
+    return;
+  }
+
   writeFileSync(outFile, Buffer.from(res.pdfBase64, 'base64'));
 
   if (jsonMode) {

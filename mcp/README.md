@@ -39,7 +39,19 @@ See [`llms-install.md`](./llms-install.md) for machine-readable agent instructio
 ```bash
 npx webpage2pdf-mcp https://example.com -o ./example.pdf
 npx webpage2pdf-mcp https://example.com --paper letter --landscape --width 1440
+npx webpage2pdf-mcp https://example.com --filing-copy -o ./exhibits/
 ```
+
+### Filing copy
+
+`--filing-copy` (CLI) or `filing_copy: true` (MCP) makes a PDF meant to be filed as an exhibit.
+- Every page is stamped above the page with the web address, the capture time (UTC and local) and "page N of M".
+  The stamp sits in a band the page cannot draw into.
+- The bottom margin stays empty for the exhibit label.
+- Page 1 says what the PDF is: a live view, which browser, signed in or not, machine translation detected or not.
+- A record, `<name>.record.json`, is saved beside the PDF. It holds how the copy was made and the PDF's SHA-256.
+- The file name carries the local capture time to the second, so a second copy never overwrites the first.
+- Before the copy is saved, a self-check re-reads it, and the copy is refused if the check fails.
 
 ## Pairing AI Agent Bridge
 
@@ -63,5 +75,5 @@ npx webpage2pdf-mcp https://example.com --paper letter --landscape --width 1440
 
 ## Tools
 
-- `webpage_to_pdf`: `{ url?, active_tab?, output_path?, paper?: "a4"|"letter", landscape?, print_background?, display_header_footer?, viewport_width?, timeout_ms? }`
+- `webpage_to_pdf`: `{ url?, active_tab?, output_path?, paper?: "a4"|"letter", landscape?, print_background?, display_header_footer?, viewport_width?, timeout_ms?, filing_copy? }`
 - `webpage2pdf_status`: Inspects Agent Bridge pairing state, port, and detected headless browser executable.

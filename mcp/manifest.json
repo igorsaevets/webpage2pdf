@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "webpage2pdf-mcp",
   "display_name": "webpage2pdf - Desktop PDF for AI",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Render any webpage or open Chrome tab into a 1920px desktop PDF with selectable vector text",
   "long_description": "webpage2pdf MCP lets AI assistants (Claude Desktop, Claude Code, Cursor, Antigravity, Codex) capture any web page as a genuine vector PDF with selectable, searchable text and a full 1920px desktop layout - preventing Chromium's 740px mobile collapse.\n\nTwo modes work together seamlessly:\n1. Agent Bridge (optional, paired via WEBPAGE2PDF_BRIDGE_KEY): connects to the webpage2pdf Chrome extension over loopback WebSocket (ports 3035-3042) to render pages in the user's real browser with cookies/logins, or capture the currently focused tab in-place without reloading (preserving SPA state and live translations).\n2. Headless Chrome Fallback: if the bridge is off or unpaired, automatically renders public URLs locally using your installed Chrome, Edge, or Brave via CDP Page.printToPDF (SSRF-guarded, zero cloud servers, zero telemetry).",
   "author": {

@@ -1,9 +1,10 @@
-const DEFAULTS = { paper: 'a4', saveMode: 'ask', customDir: '', customPath: '' } as const;
+const DEFAULTS = { paper: 'a4', saveMode: 'ask', customDir: '', customPath: '', filingCopy: false } as const;
 
 const paperInputs = document.querySelectorAll<HTMLInputElement>('input[name="paper"]');
 const saveModeInputs = document.querySelectorAll<HTMLInputElement>('input[name="saveMode"]');
 const customDirInput = document.getElementById('customDir') as HTMLInputElement;
 const customPathInput = document.getElementById('customPath') as HTMLInputElement;
+const filingCopyInput = document.getElementById('filingCopy') as HTMLInputElement;
 const saveBtn = document.getElementById('save') as HTMLButtonElement;
 const resetBtn = document.getElementById('reset') as HTMLButtonElement;
 const statusEl = document.getElementById('status') as HTMLSpanElement;
@@ -48,6 +49,7 @@ async function load() {
   for (const el of saveModeInputs) el.checked = el.value === saveMode;
   customDirInput.value = typeof v.customDir === 'string' ? v.customDir : '';
   customPathInput.value = typeof v.customPath === 'string' ? v.customPath : '';
+  filingCopyInput.checked = v.filingCopy === true;
   updateVisibility();
 }
 
@@ -59,6 +61,7 @@ function current() {
     saveMode: saveMode === 'custom' ? 'custom' : saveMode === 'downloads' ? 'downloads' : 'ask',
     customDir: customDirInput.value.trim(),
     customPath: customPathInput.value.trim(),
+    filingCopy: filingCopyInput.checked,
   } as const;
 }
 
@@ -83,5 +86,6 @@ resetBtn.addEventListener('click', async () => {
 for (const el of [...paperInputs, ...saveModeInputs]) el.addEventListener('change', ()=>{ updateVisibility(); save(); });
 customDirInput.addEventListener('change', save);
 customPathInput.addEventListener('change', save);
+filingCopyInput.addEventListener('change', save);
 
 load();

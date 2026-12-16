@@ -1,4 +1,5 @@
 import type { BridgeErrorCode, BridgeRenderOptions } from '../mcp/src/bridge/protocol';
+import type { FilingRecord } from '../mcp/src/engine/filing-copy';
 import type { PaperFormat } from '../mcp/src/engine/pdf-scripts';
 import { isRestrictedUrl } from './errors';
 
@@ -40,6 +41,8 @@ export interface BridgeRenderResponse {
   landscape: boolean;
   viewportWidth: number;
   source: 'extension-url' | 'extension-active-tab';
+  /** KW-001: present when options.filingCopy asked for a filing copy; the server re-checks it before writing. */
+  filing?: FilingRecord;
 }
 
 export class BridgeActionError extends Error {
