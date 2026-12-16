@@ -370,12 +370,23 @@ async function liveBefore(page) {
 }
 let liveRuns = 0;
 async function liveAfter(page, before) {
+  // A hidden page (window minimized, screen locked) runs its timers once a second and no animation frames, whatever
+  // the extension did, and keeps the size it had when it was hidden: wait until it is shown again, and say so
+  // (F-01 run16: hidden for a few seconds right after a save, for no reason the harness could see).
+  let hiddenMs = 0;
+  while ((await page.evaluate(() => document.visibilityState)) !== 'visible' && hiddenMs < 30000) {
+    if (hiddenMs === 0) await page.bringToFront().catch(() => {});
+    await sleep(500);
+    hiddenMs += 500;
+  }
+  const hiddenNote = hiddenMs ? ` · the page was hidden for ${hiddenMs / 1000} s before the check` : '';
   // Chrome's "started debugging this browser" bar takes some height while the debugger is attached and closes a few
   // seconds after it detaches: wait for the viewport to come back before comparing.
   for (let i = 0; i < 20 && (await page.evaluate(() => window.innerHeight)) !== before.innerHeight; i++) await sleep(500);
   const r = await rates(page);
   const after = await page.evaluate(snapshotFn);
   const problems = [];
+  if (hiddenMs >= 30000) problems.push('the page stayed hidden for 30 s (window minimized or screen locked?)');
   if (r.timer < Math.min(5, before.rates.timer)) problems.push(`setInterval ran ${r.timer} times in 1 s (before: ${before.rates.timer})`);
   if (r.frames < Math.min(10, before.rates.frames)) problems.push(`requestAnimationFrame ran ${r.frames} times in 1 s (before: ${before.rates.frames})`);
   problems.push(...compareSnapshots(before, after));
@@ -393,7 +404,7 @@ async function liveAfter(page, before) {
   if (heard.got !== expected) problems.push(`print listeners after the save: heard [${heard.got}], expected [${expected}]`);
   writeFileSync(path.join(OUT, `live-${++liveRuns}.txt`), `${problems.join('\n') || 'no differences'}\n`);
   if (problems.length) throw new Error(problems.slice(0, 8).join(' | ') + (problems.length > 8 ? ` (+${problems.length - 8} more)` : ''));
-  return `timer ${r.timer}/s (before ${before.rates.timer}), frames ${r.frames}/s (before ${before.rates.frames}), ${after.els.length} elements as before, paragraph ${after.view.p} at ${Math.round(after.view.top)} px as before (scrollY ${before.scrollY} -> ${after.scrollY}; the lazy image's line ${before.lazyBox} -> ${after.lazyBox} px)`;
+  return `timer ${r.timer}/s (before ${before.rates.timer}), frames ${r.frames}/s (before ${before.rates.frames}), ${after.els.length} elements as before, paragraph ${after.view.p} at ${Math.round(after.view.top)} px as before (scrollY ${before.scrollY} -> ${after.scrollY}; the lazy image's line ${before.lazyBox} -> ${after.lazyBox} px)${hiddenNote}`;
 }
 
 function pdfTextHas(pdfPath, needles) {
@@ -484,6 +495,9 @@ if (ONLY === 'all' || ONLY === 'popup') {
     return `${r.pdf} (${r.size} bytes, ${r.pages} pages)`;
   });
   await check('live page after the second popup save', () => liveAfter(live, before));
+  // Not checked here: the context menu and the keyboard shortcut (handleContextMenuSave). Chrome's own context menu
+  // cannot be clicked over CDP, and a key press sent over CDP does not reach an extension's shortcut (F-01 run16:
+  // Alt+Shift+P, no download in 90 s).
   const big = await openPage('/big');
   await check('popup save, bottom: PDF over 2 MB (data: URL download)', async () => {
     const log = await popupSave(big);
