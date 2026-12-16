@@ -2,12 +2,30 @@ import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { BridgeServer, WEBPAGE2PDF_CWS_ORIGIN } from '../src/bridge/server.js';
 import { parseBridgeKeys } from '../src/bridge/keys.js';
 import { BRIDGE_PROTOCOL } from '../src/bridge/protocol.js';
 import { handleWebpageToPdf } from '../src/tools/webpage-to-pdf.js';
+
+// A-12: the names these tests use resolve to fixed addresses, so the DNS check needs no network. `.example` is
+// reserved (RFC 2606): no real resolver answers for it, so a test that passes proves the check read these addresses.
+vi.mock('node:dns/promises', async (importOriginal) => {
+  const real = await importOriginal<typeof import('node:dns/promises')>();
+  const fixed: Record<string, string> = {
+    'example.com': '93.184.215.14',
+    'public.a12.example': '93.184.215.14',
+    'intranet.a12.example': '10.20.30.40',
+    'router.a12.example': '192.168.1.1',
+  };
+  const lookup = async (host: string, opts?: unknown) => {
+    const address = fixed[host.toLowerCase()];
+    if (address) return [{ address, family: 4 }];
+    return real.lookup(host, opts as never);
+  };
+  return { ...real, lookup, default: { ...real, lookup } };
+});
 
 function makeValidPdfBase64(): string {
   const body =
@@ -19,6 +37,60 @@ function makeValidPdfBase64(): string {
 
 function hmacHex(keyBytes: Buffer, text: string): string {
   return createHmac('sha256', keyBytes).update(text).digest('hex');
+}
+
+function resultText(res: { content?: Array<{ type: string; text?: string }> }): string {
+  return (res.content ?? []).map((c) => (c.type === 'text' ? c.text ?? '' : '')).join('\n');
+}
+
+/** A fake extension: completes the handshake, records every render target and answers it with a PDF that
+ * "landed" on landedUrl(target) - as the real extension reports the address the tab ended on after redirects. */
+async function connectFakeExtension(
+  port: number,
+  pair: { rawBytes: Buffer; keyId: string },
+  landedUrl: (target: { mode: string; url?: string }) => string,
+  seen: Array<{ mode: string; url?: string }>,
+): Promise<WebSocket> {
+  const pdfB64 = makeValidPdfBase64();
+  const extensionId = 'abcdefghijklmnopabcdefghijklmnop';
+  const ws = new WebSocket(`ws://127.0.0.1:${port}`, { origin: `chrome-extension://${extensionId}` });
+  await new Promise<void>((resolve, reject) => {
+    const nonceE = randomBytes(32).toString('hex');
+    ws.on('open', () => {
+      ws.send(JSON.stringify({ type: 'hello', protocol: BRIDGE_PROTOCOL, extensionId, extensionVersion: '0.7.0', keyId: pair.keyId, nonceE }));
+    });
+    ws.on('message', (raw) => {
+      const msg = JSON.parse(String(raw));
+      if (msg.type === 'challenge') {
+        const proof = hmacHex(pair.rawBytes, `${BRIDGE_PROTOCOL}|client|${port}|${msg.nonceS}|${nonceE}`);
+        ws.send(JSON.stringify({ type: 'auth', proof }));
+      } else if (msg.type === 'welcome') {
+        resolve();
+      } else if (msg.type === 'error') {
+        reject(new Error(`Unexpected handshake error: ${msg.code}`));
+      } else if (msg.type === 'render_pdf') {
+        seen.push(msg.target);
+        ws.send(
+          JSON.stringify({
+            type: 'render_result',
+            id: msg.id,
+            pdfBase64: pdfB64,
+            url: landedUrl(msg.target),
+            title: 'Mock Title',
+            suggestedFilename: 'mock.pdf',
+            sizeBytes: Buffer.from(pdfB64, 'base64').length,
+            pageCount: 2,
+            paper: msg.options.paper,
+            landscape: msg.options.landscape,
+            viewportWidth: msg.options.viewportWidth,
+            source: 'extension-url',
+          }),
+        );
+      }
+    });
+    ws.on('error', reject);
+  });
+  return ws;
 }
 
 describe('Agent Bridge WebSocket Server (webpage2pdf-bridge/1)', () => {
@@ -217,6 +289,57 @@ describe('Agent Bridge WebSocket Server (webpage2pdf-bridge/1)', () => {
     expect(existsSync(path.join(outDir, 'via-active.pdf'))).toBe(true);
     expect(receivedModes).toEqual(['url', 'active_tab']);
 
+    ws.close();
+  });
+
+  // A-12: the extension sees only the name. A name that resolves to a private address has to be stopped here, before
+  // the user's logged-in browser opens it, and so does a page that ends up on such a name after a redirect.
+  it('url mode: refuses a name that resolves to a private address before the extension gets it', async () => {
+    const pair = makeKeyPair();
+    const port = 3149;
+    const srv = new BridgeServer({ port, serverVersion: '0.2.0', log: () => {}, keys: pair.keys });
+    servers.push(srv);
+    await srv.start();
+    const seen: Array<{ mode: string; url?: string }> = [];
+    const ws = await connectFakeExtension(port, pair, (t) => t.url ?? '', seen);
+    expect(srv.isConnected()).toBe(true);
+
+    const outDir = mkdtempSync(path.join(os.tmpdir(), 'w2p-bridge-a12-'));
+    tempDirs.push(outDir);
+    const outPath = path.join(outDir, 'intranet.pdf');
+    const res = await handleWebpageToPdf(
+      { url: 'https://intranet.a12.example/wiki', output_path: outPath },
+      { serverVersion: '0.2.0', bridge: srv },
+    );
+    expect(res.isError).toBe(true);
+    expect(resultText(res)).toContain('10.20.30.40');
+    expect(seen).toEqual([]);
+    expect(existsSync(outPath)).toBe(false);
+    ws.close();
+  });
+
+  it('url mode: refuses and does not save a page that landed on a name resolving to a private address', async () => {
+    const pair = makeKeyPair();
+    const port = 3150;
+    const srv = new BridgeServer({ port, serverVersion: '0.2.0', log: () => {}, keys: pair.keys });
+    servers.push(srv);
+    await srv.start();
+    const seen: Array<{ mode: string; url?: string }> = [];
+    const ws = await connectFakeExtension(port, pair, () => 'https://router.a12.example/admin', seen);
+
+    const outDir = mkdtempSync(path.join(os.tmpdir(), 'w2p-bridge-a12-'));
+    tempDirs.push(outDir);
+    for (const filing of [false, true]) {
+      const outPath = path.join(outDir, filing ? 'landed-filing.pdf' : 'landed.pdf');
+      const res = await handleWebpageToPdf(
+        { url: 'https://public.a12.example/go', output_path: outPath, ...(filing ? { filing_copy: true } : {}) },
+        { serverVersion: '0.2.0', bridge: srv },
+      );
+      expect(res.isError).toBe(true);
+      expect(resultText(res)).toContain('192.168.1.1');
+      expect(existsSync(outPath)).toBe(false);
+    }
+    expect(seen.map((t) => t.url)).toEqual(['https://public.a12.example/go', 'https://public.a12.example/go']);
     ws.close();
   });
 });

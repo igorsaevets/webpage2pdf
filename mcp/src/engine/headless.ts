@@ -123,6 +123,45 @@ export function findLocalChromeExecutable(): string | null {
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
+/** The variable that switches Chrome's sandbox off, for a machine where Chrome cannot start with it. */
+export const NO_SANDBOX_ENV = 'WEBPAGE2PDF_CHROME_NO_SANDBOX';
+
+/**
+ * A-11: Chrome's launch flags. This path renders addresses an AI agent sends, so the sandbox stays on. It goes off
+ * only where Chrome cannot start with it: on Linux as root (Chrome refuses to run as root with the sandbox on), or
+ * when the user sets WEBPAGE2PDF_CHROME_NO_SANDBOX=1 (for example a container without user namespaces).
+ */
+export function headlessChromeArgs(
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+  uid: number | undefined = process.getuid?.(),
+): string[] {
+  const args = ['--disable-dev-shm-usage'];
+  const optedOut = env[NO_SANDBOX_ENV] === '1';
+  const linuxRoot = platform === 'linux' && uid === 0;
+  if (optedOut || linuxRoot) args.unshift('--no-sandbox', '--disable-setuid-sandbox');
+  return args;
+}
+
+/**
+ * A launch error that names the sandbox gets the way out added; any other error is returned as it is. Chrome's own
+ * texts: "No usable sandbox!" and "Running as root without --no-sandbox is not supported" on Linux
+ * (zygote_host_impl_linux.cc), "Sandbox cannot access executable" on Windows (pptr.dev/troubleshooting).
+ */
+export function explainChromeLaunchError(e: unknown, platform: NodeJS.Platform = process.platform): Error {
+  const err = e instanceof Error ? e : new Error(String(e));
+  if (!/sandbox/i.test(err.message)) return err;
+  // Both anchors were read on https://pptr.dev/troubleshooting on 2026-12-16.
+  const help =
+    platform === 'win32'
+      ? 'https://pptr.dev/troubleshooting#chrome-reports-sandbox-errors-on-windows'
+      : 'https://pptr.dev/troubleshooting#setting-up-chrome-linux-sandbox';
+  return new Error(
+    `${err.message}\n\nChrome could not start its sandbox on this machine. Fix the sandbox (see ${help}), or, ` +
+      `only if you trust the pages it will render, set ${NO_SANDBOX_ENV}=1 to run headless Chrome without it.`,
+  );
+}
+
 export async function renderUrlHeadless(rawUrl: string, opts: HeadlessRenderOptions): Promise<HeadlessRenderResult> {
   const { url: safeUrl } = await validatePublicWebUrl(rawUrl, { resolveDns: true });
 
@@ -133,11 +172,12 @@ export async function renderUrlHeadless(rawUrl: string, opts: HeadlessRenderOpti
     );
   }
 
-  const browser = await puppeteer.launch({
-    executablePath,
-    headless: true,
-    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
-  });
+  let browser: Awaited<ReturnType<typeof puppeteer.launch>>;
+  try {
+    browser = await puppeteer.launch({ executablePath, headless: true, args: headlessChromeArgs() });
+  } catch (e) {
+    throw explainChromeLaunchError(e);
+  }
 
   try {
     const page = await browser.newPage();

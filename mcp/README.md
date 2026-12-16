@@ -8,7 +8,7 @@ Companion to the [webpage2pdf Chrome extension](https://github.com/igorsaevets/w
 
 - **Fixes Chrome's 740px print collapse:** Emulates Full HD desktop (`1920px` default, configurable `1024–3840px`) and applies Blink overflow containment (`contain: size` + pre-transform tracking) so wide hero sections, sidebars, grids, and marquees never collapse or shrink.
 - **Two execution modes:**
-  1. **Agent Bridge (`ws://127.0.0.1:3035–3042`, HMAC-SHA256):** Pairs with your open Chrome via `WEBPAGE2PDF_BRIDGE_KEY`. Supports both background-tab URL rendering (preserving cookies/logins) and `active_tab: true` in-place capture (preserving SPA state, filters, and Google Translate / DeepL translations).
+  1. **Agent Bridge (`ws://127.0.0.1:3035–3042`, HMAC-SHA256):** Pairs with your open Chrome via `WEBPAGE2PDF_BRIDGE_KEY`. Supports both background-tab URL rendering (preserving cookies/logins) and `active_tab: true` in-place capture (preserving SPA state, filters, and Google Translate / DeepL translations). A `url` goes through the same DNS-aware check as the headless fallback before it reaches your browser: a name that resolves to a private or loopback address is refused, and so is a page that redirects to one. To save a page on your own network, open it yourself and use `active_tab: true`.
   2. **Headless Chrome / Edge / Brave Fallback:** Uses your already-installed browser via `puppeteer-core` (~2 MB package, no 300 MB Chromium download) with DNS-aware SSRF guards.
 - **Vector text layer:** Powered by Chromium's CDP `Page.printToPDF`, never raster screenshots.
 
@@ -81,3 +81,13 @@ npx webpage2pdf-mcp https://example.com --filing-copy --stamp-position bottom -o
 
 - `webpage_to_pdf`: `{ url?, active_tab?, output_path?, paper?: "a4"|"letter", landscape?, print_background?, display_header_footer?, viewport_width?, timeout_ms?, filing_copy?, filing_stamp_position?: "top"|"bottom" }`
 - `webpage2pdf_status`: Inspects Agent Bridge pairing state, port, and detected headless browser executable.
+
+## Environment variables
+
+- `WEBPAGE2PDF_BRIDGE_KEY` - the Agent Bridge pairing key (see above).
+- `WEBPAGE2PDF_CHROME_PATH` - the browser the headless fallback starts, when it does not find Chrome, Edge, Brave or
+  Chromium on its own.
+- `WEBPAGE2PDF_CHROME_NO_SANDBOX=1` - starts headless Chrome without its sandbox. Leave it unset: the sandbox keeps a
+  hostile page shut inside Chrome's renderer. Without this variable the sandbox is switched off only on Linux when the
+  server runs as root (a Docker container, for example), where Chrome cannot start it. Set it only on a machine where
+  Chrome fails to start with a sandbox error, and only if you trust the pages it will render.

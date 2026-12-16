@@ -6,7 +6,7 @@ import type { BridgeServer } from '../bridge/server.js';
 import { BRIDGE_KEY_ENV } from '../bridge/keys.js';
 import { findLocalChromeExecutable, renderUrlHeadless } from '../engine/headless.js';
 import type { FilingRecord } from '../engine/filing-copy.js';
-import { resolveSafePdfOutputPath } from '../security/ssrf.js';
+import { resolveSafePdfOutputPath, validatePublicWebUrl } from '../security/ssrf.js';
 import { verifyBridgeFilingCopy, writeFilingCopy } from './filing-output.js';
 
 export const webpageToPdfInputSchema = z
@@ -281,12 +281,29 @@ export async function handleWebpageToPdf(rawArgs: unknown, ctx: ToolContext): Pr
   const targetUrl = args.url!;
   let bridgeNote: string | null = ctx.bridge?.refusalNote() ?? null;
 
+  // A-12: the address check of the headless path - name, IP literal and what the name resolves to - made before the
+  // address reaches the user's logged-in browser over the Agent Bridge. The extension itself sees only the name.
+  try {
+    await validatePublicWebUrl(targetUrl, { resolveDns: true });
+  } catch (e) {
+    return errorResult(`Not rendered: ${e instanceof Error ? e.message : String(e)}`);
+  }
+
   if (ctx.bridge?.isConnected()) {
     try {
       const res = await ctx.bridge.renderPdf({
         target: { mode: 'url', url: targetUrl },
         options: renderOpts,
       });
+      // A-12: a redirect can take the tab to a name that resolves to a private address; the extension checked only
+      // the name it landed on. Such a PDF is dropped here, before it is written or reaches the agent.
+      try {
+        await validatePublicWebUrl(res.url, { resolveDns: true });
+      } catch (e) {
+        return errorResult(
+          `Agent Bridge: the page ended up on a refused address, so its PDF was not saved: ${e instanceof Error ? e.message : String(e)}`,
+        );
+      }
       if (args.filing_copy && !res.filing) {
         // An extension from before filing copies printed a classic PDF: make the filing copy headless instead.
         throw new Error('the connected extension does not make filing copies yet');
