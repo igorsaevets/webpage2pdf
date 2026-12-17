@@ -68,6 +68,13 @@ describe('A-11: headless Chrome keeps its sandbox', () => {
     expect(hint(sandboxErr, 'linux').message).toContain('#setting-up-chrome-linux-sandbox');
     const winErr = new Error('[24452:59820:0508/113713.058:ERROR:sandbox_win.cc(913)] Sandbox cannot access executable.');
     expect(hint(winErr, 'win32').message).toContain('#chrome-reports-sandbox-errors-on-windows');
+    // pptr.dev's sandbox sections are for Linux and Windows: any other system gets the page, not the Linux section.
+    const macErr = new Error('Failed to launch the browser process! sandbox initialization failed: Operation not permitted');
+    expect(hint(macErr, 'darwin').message).toContain('https://pptr.dev/troubleshooting');
+    expect(hint(macErr, 'darwin').message).not.toContain('linux');
+    // An MCP client starts this server with the environment of its own configuration, not the user's shell.
+    expect(hint(sandboxErr, 'linux').message).toContain('MCP client');
+    expect(hint(sandboxErr, 'linux').message).toContain('restart');
     const otherErr = new Error('Failed to launch the browser process! spawn ENOENT');
     expect(hint(otherErr).message).toBe(otherErr.message);
   });

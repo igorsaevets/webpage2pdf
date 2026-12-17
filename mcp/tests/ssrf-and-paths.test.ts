@@ -39,6 +39,32 @@ describe('SSRF, IP-literal, output_path & PDF math guards', () => {
     expect(validatePublicWebUrlSync('https://example.com/docs').hostname).toBe('example.com');
   });
 
+  // RFC 6052: an address in the NAT64 well-known prefix 64:ff9b::/96 carries an IPv4 address in its last 32 bits, and
+  // a DNS64 resolver on an IPv6-only network answers every IPv4-only name with one. Refusing the whole prefix refused
+  // every public IPv4-only site on such a network; the address it carries is what decides.
+  it('judges the IPv4 address a NAT64 well-known-prefix address carries, and refuses the rest of 64:ff9b::/32', () => {
+    expect(isBlockedIpLiteral('64:ff9b::808:808')).toBeNull(); // 8.8.8.8
+    expect(isBlockedIpLiteral('64:ff9b::5db8:d70e')).toBeNull(); // 93.184.215.14
+    expect(isBlockedIpLiteral('64:ff9b::8.8.8.8')).toBeNull();
+    expect(isBlockedIpLiteral('64:ff9b:0:0:0:0:808:808')).toBeNull();
+    expect(isBlockedIpLiteral('[64:ff9b::808:808]')).toBeNull();
+    expect(validatePublicWebUrlSync('http://[64:ff9b::808:808]/').url).toBe('http://[64:ff9b::808:808]/');
+
+    // RFC 6052 3.1: the well-known prefix never carries a non-global IPv4 address; such an address stays refused.
+    expect(isBlockedIpLiteral('64:ff9b::7f00:1')).toContain('127.0.0.1'); // loopback
+    expect(isBlockedIpLiteral('64:ff9b::a14:1e28')).toContain('10.20.30.40'); // RFC 1918
+    expect(isBlockedIpLiteral('64:ff9b::a9fe:a9fe')).not.toBeNull(); // 169.254.169.254, cloud metadata
+    expect(isBlockedIpLiteral('64:ff9b::192.168.1.1')).not.toBeNull();
+    expect(isBlockedIpLiteral('64:ff9b::')).not.toBeNull(); // 0.0.0.0
+    expect(() => validatePublicWebUrlSync('http://[64:ff9b::7f00:1]/')).toThrow();
+
+    // RFC 8215's local-use 64:ff9b:1::/48 is not globally reachable, and the rest of 64:ff9b::/32 is unassigned.
+    expect(isBlockedIpLiteral('64:ff9b:1::808:808')).not.toBeNull();
+    expect(isBlockedIpLiteral('64:ff9b:1:2:3::808:808')).not.toBeNull();
+    expect(isBlockedIpLiteral('64:ff9b:2::808:808')).not.toBeNull();
+    expect(isBlockedIpLiteral('64:ff9b:0:0:1::808:808')).not.toBeNull();
+  });
+
   it('validates output_path strictly as .pdf or directory', () => {
     const tmp = mkdtempSync(path.join(os.tmpdir(), 'w2p-path-'));
     dirs.push(tmp);

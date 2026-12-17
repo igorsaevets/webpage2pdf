@@ -55,6 +55,49 @@ function ipv4FromMappedIpv6(host: string): string | null {
   return `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
 }
 
+/**
+ * The eight 16-bit groups of an IPv6 address that net.isIPv6 accepted, or null when it cannot be read; the caller then
+ * falls back to its prefix checks, which refuse.
+ */
+function ipv6Groups(ip: string): number[] | null {
+  let text = ip;
+  const tail: number[] = [];
+  const dotted = text.match(/^(.*:)(\d{1,3}(?:\.\d{1,3}){3})$/);
+  if (dotted?.[1] && dotted[2]) {
+    if (!net.isIPv4(dotted[2])) return null;
+    const [a = 0, b = 0, c = 0, d = 0] = dotted[2].split('.').map(Number);
+    tail.push((a << 8) | b, (c << 8) | d);
+    text = dotted[1].endsWith('::') ? dotted[1] : dotted[1].slice(0, -1);
+  }
+  const halves = text.split('::');
+  if (halves.length > 2) return null;
+  const parse = (part: string): number[] | null => {
+    if (part === '') return [];
+    const groups: number[] = [];
+    for (const g of part.split(':')) {
+      if (!/^[0-9a-f]{1,4}$/.test(g)) return null;
+      groups.push(parseInt(g, 16));
+    }
+    return groups;
+  };
+  const head = parse(halves[0] ?? '');
+  const rest = parse(halves[1] ?? '');
+  if (!head || !rest) return null;
+  const known = head.length + rest.length + tail.length;
+  if (halves.length === 1) return known === 8 ? [...head, ...tail] : null;
+  if (known > 7) return null;
+  return [...head, ...new Array<number>(8 - known).fill(0), ...rest, ...tail];
+}
+
+/** RFC 6052 2.1-2.2: the IPv4 address in the last 32 bits of the NAT64 well-known prefix 64:ff9b::/96, or null. */
+function ipv4FromNat64(ip: string): string | null {
+  const g = ipv6Groups(ip);
+  if (!g || g[0] !== 0x64 || g[1] !== 0xff9b || g[2] !== 0 || g[3] !== 0 || g[4] !== 0 || g[5] !== 0) return null;
+  const hi = g[6] ?? 0;
+  const lo = g[7] ?? 0;
+  return `${hi >> 8}.${hi & 0xff}.${lo >> 8}.${lo & 0xff}`;
+}
+
 export function isBlockedIpLiteral(rawIp: string): string | null {
   const clean = (rawIp.trim().replace(/^\[|\]$/g, '').split('%')[0] ?? '').toLowerCase();
   const ip = clean;
@@ -70,6 +113,16 @@ export function isBlockedIpLiteral(rawIp: string): string | null {
   if (net.isIPv6(ip)) {
     const mapped = ipv4FromMappedIpv6(ip);
     if (mapped) return isBlockedIpLiteral(mapped);
+
+    // RFC 6052: on an IPv6-only network a DNS64 resolver answers an IPv4-only name with 64:ff9b::/96 plus its IPv4
+    // address, and a NAT64 gateway carries the connection to that address, so the IPv4 address decides. RFC 6052 3.1
+    // forbids the prefix for non-global IPv4 addresses; those stay refused. The rest of 64:ff9b::/32, RFC 8215's
+    // local-use 64:ff9b:1::/48 included, is refused below.
+    const nat64 = ipv4FromNat64(ip);
+    if (nat64) {
+      const reason = isBlockedIpLiteral(nat64);
+      return reason ? `${reason} via NAT64 64:ff9b::/96 (${nat64})` : null;
+    }
 
     if (ip === '::' || ip === '0:0:0:0:0:0:0:0') return 'unspecified IPv6 (::)';
     if (ip === '::1' || ip === '0:0:0:0:0:0:0:1') return 'loopback IPv6 (::1)';

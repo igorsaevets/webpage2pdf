@@ -151,14 +151,20 @@ export function headlessChromeArgs(
 export function explainChromeLaunchError(e: unknown, platform: NodeJS.Platform = process.platform): Error {
   const err = e instanceof Error ? e : new Error(String(e));
   if (!/sandbox/i.test(err.message)) return err;
-  // Both anchors were read on https://pptr.dev/troubleshooting on 2026-12-16.
+  // Both anchors were read on https://pptr.dev/troubleshooting on 2026-12-16. The page has sandbox sections for
+  // Windows and Linux only, so any other system gets the page itself.
   const help =
     platform === 'win32'
       ? 'https://pptr.dev/troubleshooting#chrome-reports-sandbox-errors-on-windows'
-      : 'https://pptr.dev/troubleshooting#setting-up-chrome-linux-sandbox';
+      : platform === 'linux'
+        ? 'https://pptr.dev/troubleshooting#setting-up-chrome-linux-sandbox'
+        : 'https://pptr.dev/troubleshooting';
+  // An MCP client starts this server with the environment of its own configuration, not the user's shell.
   return new Error(
     `${err.message}\n\nChrome could not start its sandbox on this machine. Fix the sandbox (see ${help}), or, ` +
-      `only if you trust the pages it will render, set ${NO_SANDBOX_ENV}=1 to run headless Chrome without it.`,
+      `only if you trust the pages it will render, set ${NO_SANDBOX_ENV}=1 to run headless Chrome without it: ` +
+      `for an MCP client, in the "env" of this server's entry in the client's configuration, then restart the ` +
+      `client; for the webpage2pdf command, in the shell that runs it.`,
   );
 }
 

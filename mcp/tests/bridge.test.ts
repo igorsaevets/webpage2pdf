@@ -13,15 +13,18 @@ import { handleWebpageToPdf } from '../src/tools/webpage-to-pdf.js';
 // reserved (RFC 2606): no real resolver answers for it, so a test that passes proves the check read these addresses.
 vi.mock('node:dns/promises', async (importOriginal) => {
   const real = await importOriginal<typeof import('node:dns/promises')>();
-  const fixed: Record<string, string> = {
-    'example.com': '93.184.215.14',
-    'public.a12.example': '93.184.215.14',
-    'intranet.a12.example': '10.20.30.40',
-    'router.a12.example': '192.168.1.1',
+  const fixed: Record<string, string[]> = {
+    'example.com': ['93.184.215.14'],
+    'public.a12.example': ['93.184.215.14'],
+    'intranet.a12.example': ['10.20.30.40'],
+    'router.a12.example': ['192.168.1.1'],
+    // A DNS64 resolver (RFC 6147) on an IPv6-only network adds a NAT64 address, 64:ff9b::/96 + the IPv4 address.
+    'dns64.a12.example': ['93.184.215.14', '64:ff9b::5db8:d70e'],
+    'dns64-intranet.a12.example': ['10.20.30.40', '64:ff9b::a14:1e28'],
   };
   const lookup = async (host: string, opts?: unknown) => {
-    const address = fixed[host.toLowerCase()];
-    if (address) return [{ address, family: 4 }];
+    const addresses = fixed[host.toLowerCase()];
+    if (addresses) return addresses.map((address) => ({ address, family: address.includes(':') ? 6 : 4 }));
     return real.lookup(host, opts as never);
   };
   return { ...real, lookup, default: { ...real, lookup } };
@@ -340,6 +343,40 @@ describe('Agent Bridge WebSocket Server (webpage2pdf-bridge/1)', () => {
       expect(existsSync(outPath)).toBe(false);
     }
     expect(seen.map((t) => t.url)).toEqual(['https://public.a12.example/go', 'https://public.a12.example/go']);
+    ws.close();
+  });
+
+  // On an IPv6-only network a DNS64 resolver answers a public IPv4-only name with a NAT64 address as well. Such a page
+  // is public and renders; a NAT64 address that carries a private IPv4 address is still refused.
+  it('url mode: renders a public name that DNS64 also answers with a NAT64 address, refuses a private one', async () => {
+    const pair = makeKeyPair();
+    const port = 3151;
+    const srv = new BridgeServer({ port, serverVersion: '0.2.0', log: () => {}, keys: pair.keys });
+    servers.push(srv);
+    await srv.start();
+    const seen: Array<{ mode: string; url?: string }> = [];
+    const ws = await connectFakeExtension(port, pair, (t) => t.url ?? '', seen);
+
+    const outDir = mkdtempSync(path.join(os.tmpdir(), 'w2p-bridge-dns64-'));
+    tempDirs.push(outDir);
+    const publicPath = path.join(outDir, 'dns64.pdf');
+    const resPublic = await handleWebpageToPdf(
+      { url: 'https://dns64.a12.example/page', output_path: publicPath },
+      { serverVersion: '0.2.0', bridge: srv },
+    );
+    expect(resultText(resPublic)).not.toContain('Refused');
+    expect(resPublic.isError).toBeFalsy();
+    expect(existsSync(publicPath)).toBe(true);
+
+    const privatePath = path.join(outDir, 'dns64-intranet.pdf');
+    const resPrivate = await handleWebpageToPdf(
+      { url: 'https://dns64-intranet.a12.example/wiki', output_path: privatePath },
+      { serverVersion: '0.2.0', bridge: srv },
+    );
+    expect(resPrivate.isError).toBe(true);
+    expect(resultText(resPrivate)).toContain('10.20.30.40');
+    expect(existsSync(privatePath)).toBe(false);
+    expect(seen.map((t) => t.url)).toEqual(['https://dns64.a12.example/page']);
     ws.close();
   });
 });
